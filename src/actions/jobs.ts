@@ -720,15 +720,12 @@ export async function scheduleJobInvoice(
 
   const { data: job, error: jobErr } = await supabase
     .from("jobs")
-    .select("id, approved_at, invoice_sent_at")
+    .select("id, approved_at")
     .eq("id", jobId)
     .eq("tenant_id", ctx.tenantId)
     .maybeSingle();
   if (jobErr || !job) return { data: null, error: jobErr?.message ?? "Job not found." };
   if (!job.approved_at) return { data: null, error: "Approve the job before scheduling its invoice." };
-  if (job.invoice_sent_at) {
-    return { data: null, error: "This invoice has already been sent. Send a new version by hand." };
-  }
 
   const { error } = await supabase
     .from("jobs")

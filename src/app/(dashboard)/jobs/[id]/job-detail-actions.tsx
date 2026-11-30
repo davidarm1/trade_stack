@@ -570,6 +570,9 @@ export function JobDetailActions({
             </h3>
             <p className="mt-1 text-sm text-slate-600">
               Enter one or more recipient emails, comma delimited.
+              {emailModalType === "invoice" && invoiceVersionCount >= 1
+                ? " This stores the next invoice PDF on the job and emails it. Earlier versions stay in Stored invoice versions."
+                : ""}
             </p>
             <label className="mt-4 block text-sm font-medium text-slate-700">
               Recipients

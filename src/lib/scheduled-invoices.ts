@@ -14,7 +14,6 @@ type DueJob = {
   job_number: number | null;
   title: string | null;
   approved_at: string | null;
-  invoice_sent_at: string | null;
   total_inc_vat: number | string | null;
   invoice_scheduled_recipients: string | null;
   invoice_scheduled_reason: string | null;
@@ -124,7 +123,7 @@ export async function processScheduledInvoices(
   const { data: due, error } = await admin
     .from("jobs")
     .select(
-      "id, tenant_id, job_number, title, approved_at, invoice_sent_at, total_inc_vat, invoice_scheduled_recipients, invoice_scheduled_reason, invoice_scheduled_by_id, invoice_scheduled_by_membership_id",
+      "id, tenant_id, job_number, title, approved_at, total_inc_vat, invoice_scheduled_recipients, invoice_scheduled_reason, invoice_scheduled_by_id, invoice_scheduled_by_membership_id",
     )
     .eq("invoice_schedule_status", "scheduled")
     .lte("invoice_scheduled_for", now.toISOString())
@@ -147,17 +146,8 @@ export async function processScheduledInvoices(
     if (!claimed || claimed.length === 0) continue;
 
     try {
-      if (job.invoice_sent_at) {
-        await admin
-          .from("jobs")
-          .update({
-            invoice_schedule_status: "cancelled",
-            invoice_schedule_error: "The invoice had already been sent.",
-          })
-          .eq("id", job.id);
-        results.push({ jobId: job.id, status: "cancelled" });
-        continue;
-      }
+      // A job that already has invoice_sent_at is a later version, not a duplicate.
+      // sendJobInvoiceCore stores the next PDF and the send log records it.
       let failure: string | null = null;
       if (!job.approved_at) failure = "The job is no longer approved.";
       else if (!(Number(job.total_inc_vat ?? 0) > 0)) failure = "The invoice total is £0.00.";
