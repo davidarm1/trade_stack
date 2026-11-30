@@ -16,6 +16,34 @@ export type SessionTenantResult =
   | { ok: false; response: NextResponse };
 
 /**
+ * Same company the dashboard uses: the latest live membership, not the
+ * legacy users.tenant_id / users.role columns. Those can point at a different
+ * company after a membership or support session, which made file downloads
+ * return Forbidden for files the page itself could list.
+ */
+async function resolveActiveAccess(
+  supabase: SupabaseClient,
+  userId: string,
+): Promise<{ id: string; company_id: string; role: string | null } | null> {
+  const { data } = await supabase
+    .from("memberships")
+    .select("id, company_id, role")
+    .eq("user_id", userId)
+    .eq("status", "active")
+    .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`)
+    .order("updated_at", { ascending: false })
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (!data?.company_id) return null;
+  return {
+    id: data.id as string,
+    company_id: data.company_id as string,
+    role: (data.role as string | null) ?? null,
+  };
+}
+
+/**
  * Resolves the signed-in user + tenant for API routes.
  * - Prefer `Authorization: Bearer <supabase_access_token>` (mobile / non-cookie clients).
  * - Otherwise uses the cookie-backed server Supabase client (web browser).
@@ -52,16 +80,6 @@ export async function getSessionTenantOrError(): Promise<SessionTenantResult> {
       };
     }
 
-    const { data: membership } = await supabase
-      .from("memberships")
-      .select("id, company_id")
-      .eq("user_id", user.id)
-      .eq("status", "active")
-      .order("updated_at", { ascending: false })
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-
     const { data: profile, error: profileError } = await supabase
       .from("users")
       .select("tenant_id, is_active, role")
@@ -78,13 +96,14 @@ export async function getSessionTenantOrError(): Promise<SessionTenantResult> {
       };
     }
 
+    const membership = await resolveActiveAccess(supabase, user.id);
     return {
       ok: true,
       supabase,
       userId: user.id,
       membershipId: membership?.id ?? null,
       tenantId: membership?.company_id ?? profile.tenant_id,
-      role: (profile.role as UserRole | null) ?? null,
+      role: (membership?.role as UserRole | null) ?? (profile.role as UserRole | null) ?? null,
     };
   }
 
@@ -115,21 +134,14 @@ export async function getSessionTenantOrError(): Promise<SessionTenantResult> {
       ),
     };
   }
-  const { data: membership } = await supabase
-    .from("memberships")
-    .select("id")
-    .eq("user_id", user.id)
-    .eq("company_id", profile.tenant_id)
-    .in("status", ["active", "leaver"])
-    .maybeSingle();
-
+  const membership = await resolveActiveAccess(supabase, user.id);
   return {
     ok: true,
     supabase,
     userId: user.id,
     membershipId: membership?.id ?? null,
-    tenantId: profile.tenant_id,
-    role: (profile.role as UserRole | null) ?? null,
+    tenantId: membership?.company_id ?? profile.tenant_id,
+    role: (membership?.role as UserRole | null) ?? (profile.role as UserRole | null) ?? null,
   };
 }
 
