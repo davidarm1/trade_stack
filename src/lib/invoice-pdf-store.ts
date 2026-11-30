@@ -117,6 +117,10 @@ export async function buildStoredInvoicePdf(args: {
     settings.bank_swift || tenant?.bank_swift ? `SWIFT/BIC: ${settings.bank_swift || tenant?.bank_swift}` : null,
   ].filter(Boolean) as string[];
   const footerTemplate = String(settings.invoice_footer_text || tenant?.invoice_footer_text || "").trim();
+  const footerUsesBankDetails =
+    /##(?:bank_[a-z0-9_]+|bank_details)##|\{\{(?:bank_[a-z0-9_]+|bank_details)\}\}/i.test(
+      footerTemplate,
+    );
   const footerValues = {
     company_name: companyName,
     address: compactTemplateBlock(companyAddressLines),
@@ -415,6 +419,30 @@ export async function buildStoredInvoicePdf(args: {
     size: 15,
     color: NAVY,
   });
+
+  // The on-screen invoice always shows this box. Only skip it when the footer
+  // template already prints the bank lines, so they are not duplicated.
+  if (!footerUsesBankDetails && bankLines.length > 0) {
+    y -= 28;
+    page.drawText("PAYMENT DETAILS", {
+      x: margin,
+      y,
+      size: 9,
+      font: bold,
+      color: NAVY,
+    });
+    y -= 16;
+    bankLines.forEach((line, idx) => {
+      page.drawText(line, {
+        x: margin,
+        y,
+        size: 10,
+        font: idx === 0 ? bold : font,
+        color: TEXT,
+      });
+      y -= 13;
+    });
+  }
 
   const footerLines = wrapText(invoiceFooterText, font, 9, right - margin);
   if (footerLines.length > 0) {
