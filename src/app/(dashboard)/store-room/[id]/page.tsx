@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { getStockItem, getStockMovements } from "@/actions/stock";
+import { getJobs } from "@/actions/jobs";
 import { StockMovementForm } from "./stock-movement-form";
 
 export default async function StockItemPage({
@@ -8,9 +9,10 @@ export default async function StockItemPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const [{ data: item, error }, { data: movements }] = await Promise.all([
+  const [{ data: item, error }, { data: movements }, { data: jobRows }] = await Promise.all([
     getStockItem(id),
     getStockMovements(id),
+    getJobs(),
   ]);
 
   if (error) {
@@ -44,7 +46,11 @@ export default async function StockItemPage({
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        <StockMovementForm stockItemId={item.id} currentQty={item.current_qty} />
+        <StockMovementForm
+          stockItemId={item.id}
+          currentQty={item.current_qty}
+          jobs={jobRows ?? []}
+        />
 
         <div className="rounded-lg border border-slate-200 bg-white shadow-sm">
           <div className="border-b border-slate-100 px-4 py-3">

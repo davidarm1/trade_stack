@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
+import { getDashboardUserRole } from "@/lib/dashboard-role";
 import { getJobs } from "@/actions/jobs";
 import { getJobLatestFollowups, type FollowupRow } from "@/actions/contact-log";
 import { formatCurrency } from "@/lib/format-currency";
@@ -124,6 +125,11 @@ export default async function DashboardPage({
   const londonNow = londonPartsOf(now);
   let year = londonNow.year;
   let month = londonNow.month;
+
+  // Income/profit/wages are office-level numbers: engineers and viewers get
+  // the work view without financials (see also the role checks in actions).
+  const userRole = await getDashboardUserRole();
+  const canSeeFinancials = userRole === "owner" || userRole === "office";
 
   const resolvedParams = searchParams ? await searchParams : {};
   const monthParam = resolvedParams?.month;
@@ -537,6 +543,7 @@ export default async function DashboardPage({
         </div>
       </section>
 
+      {canSeeFinancials ? (
       <section className="mt-8">
         <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
           <div className="mb-5 flex items-end justify-between gap-3">
@@ -563,6 +570,7 @@ export default async function DashboardPage({
           </p>
         </div>
       </section>
+      ) : null}
 
       <section className="mt-8">
         <SectionLabel eyebrow="Attention required" title="Overdue payments" description={overdueSummary} />

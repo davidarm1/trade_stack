@@ -40,6 +40,12 @@ export type JobSheetViewProps = {
     previewUrl: string | null;
     publicUrl: string | null;
   }>;
+  stockMovements?: Array<{
+    itemName: string | null;
+    direction: "out" | "in" | null;
+    quantity: number | null;
+    movedAt: string | null;
+  }>;
 };
 
 function fmt(n: number | null): string {
@@ -79,6 +85,7 @@ export function JobSheetView(props: JobSheetViewProps) {
     startTime,
     finishTime,
     photos = [],
+    stockMovements = [],
   } = props;
 
   const metaRows: [string, string | null][] = [
@@ -181,11 +188,25 @@ export function JobSheetView(props: JobSheetViewProps) {
         </section>
 
         {/* ── Parts used ── */}
-        {partsUsed ? (
+        {partsUsed || stockMovements.length > 0 ? (
           <section className="mt-6">
             <h2 className="text-xs font-semibold uppercase tracking-wide text-[#1a2e4a]">Parts Used</h2>
             <div className="mt-1 h-px bg-slate-200" />
-            <p className="mt-3 whitespace-pre-wrap text-sm text-slate-700">{partsUsed}</p>
+            {partsUsed ? (
+              <p className="mt-3 whitespace-pre-wrap text-sm text-slate-700">{partsUsed}</p>
+            ) : null}
+            {stockMovements.length > 0 ? (
+              <ul className="mt-2 space-y-1 text-sm text-slate-700">
+                {stockMovements.map((m, idx) => (
+                  <li key={`${m.itemName ?? "item"}-${idx}`} className="flex gap-2">
+                    <span>
+                      {m.direction === "in" ? "Returned" : "Used"}: {m.itemName ?? "Stock item"}
+                    </span>
+                    <span className="tabular-nums">× {m.quantity ?? 1}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
           </section>
         ) : null}
 

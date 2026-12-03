@@ -54,6 +54,7 @@ export function JobDetailActions({
   scheduleError = null,
   isPaid,
   engineers,
+  canCompleteWithoutSignature = false,
 }: {
   jobId: string;
   jobNumber: number | null;
@@ -73,6 +74,7 @@ export function JobDetailActions({
   scheduleError?: string | null;
   isPaid: boolean;
   engineers: { id: string; name: string | null }[];
+  canCompleteWithoutSignature: boolean;
 }) {
   const router = useRouter();
   const [msg, setMsg] = useState<string | null>(null);
@@ -102,7 +104,9 @@ export function JobDetailActions({
   const approvedDone = Boolean(approvedAt?.trim());
   const invoiceDone = Boolean(invoiceSentAt?.trim());
   const paidDone = isPaid;
-  const signatureRequired = signatureRequiredProp ?? true;
+  // Signature is required by default, but owner/office may finish a job
+  // without one; engineers still must wait for the client signature.
+  const signatureRequired = (signatureRequiredProp ?? true) && !canCompleteWithoutSignature;
 
   const engineerCompleteEnabled =
     engineerReady && !engineerCompletedDone && (!signatureRequired || signatureDone);

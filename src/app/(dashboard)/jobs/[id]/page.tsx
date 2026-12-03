@@ -3,8 +3,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getJob, getJobInvoiceVersions } from "@/actions/jobs";
+import { getJobStockMovements } from "@/actions/stock";
 import { getAssignableEngineers } from "@/actions/team";
 import { getCurrentTenantLabourLabel } from "@/actions/settings";
+import { getDashboardUserRole } from "@/lib/dashboard-role";
 import { formatCurrency } from "@/lib/format-currency";
 import { getTenantCurrencyCode } from "@/lib/tenant-currency";
 import {
@@ -78,20 +80,32 @@ export default async function Page({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const [{ data, error }, engineerRes, invoiceVersionsRes, labourLabel] = await Promise.all([
+  const [
+    { data, error },
+    engineerRes,
+    invoiceVersionsRes,
+    labourLabel,
+    jobMovementsRes,
+  ] = await Promise.all([
     getJob(id),
     getAssignableEngineers(),
     getJobInvoiceVersions(id),
     getCurrentTenantLabourLabel(),
+    getJobStockMovements(id),
   ]);
   const invoiceVersions = invoiceVersionsRes.data ?? [];
   const currentInvoiceVersion = invoiceVersions.find((v) => v.is_current) ?? null;
+  const stockMovements = jobMovementsRes.data ?? [];
 
   if (error || !data) {
     notFound();
   }
 
   const currencyCode = await getTenantCurrencyCode();
+  // Owner/office can complete a job without a client signature; engineers
+  // still must wait for one.
+  const userRole = await getDashboardUserRole();
+  const canCompleteWithoutSignature = userRole === "owner" || userRole === "office";
   const { job, materials, completion, images, receipts } = data;
   const j = job as Record<string, unknown> & {
     id: string;
@@ -244,6 +258,7 @@ export default async function Page({
           approvedAt={j.approved_at ?? null}
           invoiceSentAt={j.invoice_sent_at ?? null}
           signatureRequired={j.signature_required ?? true}
+          canCompleteWithoutSignature={canCompleteWithoutSignature}
           invoiceVersionCount={invoiceVersions.length}
           initialInvoiceRecipients={initialInvoiceRecipients}
           scheduledFor={j.invoice_scheduled_for ?? null}
@@ -359,6 +374,12 @@ export default async function Page({
                 <dt className="text-slate-500">Client</dt>
                 <dd className="text-slate-900">
                   <ClientNameEditor clientId={j.client_id ?? null} clientName={clientName} />
+                </dd>
+              </div>
+              <div>
+                <dt className="text-slate-500">Client phone</dt>
+                <dd className="text-slate-900">
+                  {String(j.clients?.contact_number ?? "").trim() || "—"}
                 </dd>
               </div>
               <div>
@@ -575,6 +596,46 @@ export default async function Page({
                 </li>
               ),
             )}
+          </ul>
+        )}
+      </section>
+
+      <section className="mt-6 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+        <h2 className="text-sm font-semibold text-slate-900">Stock booked for this job</h2>
+        {stockMovements.length === 0 ? (
+          <p className="mt-2 text-sm text-slate-500">
+            No stock movements linked to this job yet.
+          </p>
+        ) : (
+          <ul className="mt-2 divide-y divide-slate-100 text-sm">
+            {stockMovements.map((m) => (
+              <li key={m.id} className="flex items-center justify-between gap-4 py-2">
+                <div>
+                  <span
+                    className={
+                      m.direction === "in"
+                        ? "font-medium text-emerald-700"
+                        : "font-medium text-slate-900"
+                    }
+                  >
+                    {m.direction === "in" ? "Booked in" : "Booked out"}
+                  </span>
+                  <span className="ml-2 tabular-nums text-slate-700">
+                    {m.quantity}
+                  </span>
+                  <span className="ml-2 text-slate-700">
+                    {m.stock_item?.name ?? "Stock item"}
+                    {m.vehicle_id ? " (van)" : ""}
+                  </span>
+                  {m.notes ? (
+                    <p className="text-xs text-slate-500">{m.notes}</p>
+                  ) : null}
+                </div>
+                <span className="text-xs text-slate-500">
+                  {new Date(m.moved_at).toLocaleString()}
+                </span>
+              </li>
+            ))}
           </ul>
         )}
       </section>

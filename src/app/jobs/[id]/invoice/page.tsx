@@ -3,6 +3,7 @@ import { resolveBrandingFromSettings } from "@/lib/branding-settings";
 import { createClient } from "@/lib/supabase/server";
 import { compactTemplateBlock, multilineTemplateBlock } from "@/lib/text-template";
 import { resolveInvoiceFooterText } from "@/lib/invoice-footer";
+import { LABOUR_LABEL_SETTING_KEY, resolveLabourLabel } from "@/lib/labour-label";
 import { InvoiceView } from "./invoice-view";
 
 export default async function JobInvoiceStandalonePage({
@@ -165,13 +166,26 @@ export default async function JobInvoiceStandalonePage({
         vatRate: vatRegistered
           ? Number(job.vat_rate ?? settings.default_vat_rate ?? tenant?.default_vat_rate ?? 0)
           : 0,
-        lineItems: (materials ?? []).map((m) => ({
-          id: m.id,
-          item: String(m.description || "").trim(),
-          qty: Number(m.quantity ?? 0),
-          unitPrice: Number(m.unit_price ?? 0),
-          lineTotal: Number(m.total_price ?? 0),
-        })),
+        lineItems: [
+          ...(materials ?? []).map((m) => ({
+            id: m.id,
+            item: String(m.description || "").trim(),
+            qty: Number(m.quantity ?? 0),
+            unitPrice: Number(m.unit_price ?? 0),
+            lineTotal: Number(m.total_price ?? 0),
+          })),
+          ...(Number(job.labour_charge ?? 0) > 0
+            ? [
+                {
+                  id: "__labour__",
+                  item: `${resolveLabourLabel(settings[LABOUR_LABEL_SETTING_KEY])} charge`,
+                  qty: 1,
+                  unitPrice: Number(job.labour_charge ?? 0),
+                  lineTotal: Number(job.labour_charge ?? 0),
+                },
+              ]
+            : []),
+        ],
       }}
     />
   );

@@ -3,6 +3,7 @@ import { resolveBrandingFromSettings } from "@/lib/branding-settings";
 import { fetchLogoBytes } from "@/lib/fetch-logo-bytes";
 import { compactTemplateBlock, multilineTemplateBlock } from "@/lib/text-template";
 import { resolveInvoiceFooterText } from "@/lib/invoice-footer";
+import { LABOUR_LABEL_SETTING_KEY, resolveLabourLabel } from "@/lib/labour-label";
 import type { createClient } from "@/lib/supabase/server";
 
 type SupabaseClient = Awaited<ReturnType<typeof createClient>>;
@@ -320,15 +321,30 @@ export async function buildStoredInvoicePdf(args: {
   });
   let rowY = tableY - headerH - 12;
 
+  const labourCharge = Number(job.labour_charge ?? 0);
+  const labourLabel = resolveLabourLabel(settings[LABOUR_LABEL_SETTING_KEY]);
+  const labourRows =
+    labourCharge > 0
+      ? [
+          {
+            description: `${labourLabel} charge`,
+            quantity: 1,
+            unit_price: labourCharge,
+            total_price: labourCharge,
+          },
+        ]
+      : [];
   const rows =
-    (materials ?? []).length > 0
-      ? (materials ?? [])
+    (materials ?? []).length > 0 || labourRows.length > 0
+      ? [...(materials ?? []), ...labourRows]
       : [
           {
             description: job.title || "Job works",
             quantity: 1,
-            unit_price: Number(job.total_inc_vat ?? 0),
-            total_price: Number(job.total_inc_vat ?? 0),
+            // VAT is shown as its own line below, so this fallback line must
+            // be the net subtotal — not the VAT-inclusive total.
+            unit_price: Number(job.subtotal ?? 0),
+            total_price: Number(job.subtotal ?? 0),
           },
         ];
   for (const r of rows.slice(0, 16)) {

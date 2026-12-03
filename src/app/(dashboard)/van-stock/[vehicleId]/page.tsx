@@ -2,7 +2,9 @@ import { notFound } from "next/navigation";
 import { getVehicle } from "@/actions/vehicles";
 import { getVanStock } from "@/actions/van-stock";
 import { getStockItems } from "@/actions/stock";
+import { getJobs } from "@/actions/jobs";
 import { AllocateStockForm } from "./allocate-stock-form";
+import { UseOnJobForm } from "./use-on-job-form";
 import { StockCheckRow } from "./stock-check-row";
 
 export default async function VanStockPage({
@@ -11,11 +13,12 @@ export default async function VanStockPage({
   params: Promise<{ vehicleId: string }>;
 }) {
   const { vehicleId } = await params;
-  const [{ data: vehicle, error: vehicleErr }, { data: vanStock, error: vanStockErr }, { data: storeItems }] =
+  const [{ data: vehicle, error: vehicleErr }, { data: vanStock, error: vanStockErr }, { data: storeItems }, { data: jobRows }] =
     await Promise.all([
       getVehicle(vehicleId),
       getVanStock(vehicleId),
       getStockItems(),
+      getJobs(),
     ]);
 
   if (vehicleErr) {
@@ -64,6 +67,12 @@ export default async function VanStockPage({
         </div>
 
         <AllocateStockForm vehicleId={vehicleId} storeItems={storeItems ?? []} />
+
+        <UseOnJobForm
+          vehicleId={vehicleId}
+          vanStock={rows}
+          jobs={jobRows ?? []}
+        />
       </div>
     </div>
   );

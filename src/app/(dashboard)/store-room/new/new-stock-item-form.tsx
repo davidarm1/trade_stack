@@ -24,6 +24,9 @@ export function NewStockItemForm() {
         : null,
       notes: String(form.get("notes") ?? "") || null,
       is_active: true,
+      current_qty: form.get("current_qty")
+        ? Number(form.get("current_qty"))
+        : 0,
     });
 
     setPending(false);
@@ -75,6 +78,22 @@ export function NewStockItemForm() {
         />
         <p className="mt-1 text-xs text-slate-500">
           Flagged as low stock at or below this quantity.
+        </p>
+      </div>
+      <div>
+        <label className="block text-sm font-medium text-slate-700">
+          Opening quantity
+        </label>
+        <input
+          name="current_qty"
+          type="number"
+          min="0"
+          step="any"
+          defaultValue="0"
+          className="mt-1 w-full max-w-xs rounded-md border border-slate-300 px-3 py-2 text-sm"
+        />
+        <p className="mt-1 text-xs text-slate-500">
+          Starting quantity in the store room (defaults to 0).
         </p>
       </div>
       <div>

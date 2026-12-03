@@ -5,9 +5,7 @@ import { getTenantContext } from "@/lib/tenant";
 import { revalidatePath } from "next/cache";
 import type { StockItem, StockMovement } from "@/types/database";
 
-type StockItemInsert = Partial<
-  Omit<StockItem, "id" | "tenant_id" | "created_at" | "updated_at" | "current_qty">
->;
+type StockItemInsert = Partial<Omit<StockItem, "id" | "tenant_id" | "created_at" | "updated_at">>;
 
 export async function getStockItems() {
   const ctx = await getTenantContext();
@@ -58,6 +56,24 @@ export async function getStockMovements(stockItemId: string) {
   return { data: data as StockMovement[], error: null };
 }
 
+/** Stock movements attached to a job (item name joined in) for job pages/sheets. */
+export async function getJobStockMovements(jobId: string) {
+  const ctx = await getTenantContext();
+  if (!ctx.success) return { data: null, error: ctx.error };
+  const supabase = await createClient();
+
+  const { data, error } = await supabase
+    .from("stock_movements")
+    .select("*, stock_item:stock_items(name, unit)")
+    .eq("tenant_id", ctx.tenantId)
+    .eq("job_id", jobId)
+    .order("moved_at", { ascending: true })
+    .limit(100);
+
+  if (error) return { data: null, error: error.message };
+  return { data: data as unknown as Array<StockMovement & { stock_item: { name: string; unit: string | null } | null }>, error: null };
+}
+
 export async function createStockItem(data: StockItemInsert) {
   const ctx = await getTenantContext();
   if (!ctx.success) return { data: null, error: ctx.error };
@@ -65,7 +81,7 @@ export async function createStockItem(data: StockItemInsert) {
 
   const { data: row, error } = await supabase
     .from("stock_items")
-    .insert({ ...data, tenant_id: ctx.tenantId, current_qty: 0 })
+    .insert({ ...data, tenant_id: ctx.tenantId, current_qty: data.current_qty ?? 0 })
     .select()
     .single();
 
@@ -137,7 +153,6 @@ async function moveStock(args: {
     quantity: args.quantity,
     job_id: args.jobId ?? null,
     vehicle_id: args.vehicleId ?? null,
-    user_id: ctx.userId,
     membership_id: ctx.membershipId,
     notes: args.notes ?? null,
   });
@@ -170,6 +185,7 @@ export async function bookStockOut(args: {
 export async function bookStockIn(args: {
   stockItemId: string;
   quantity: number;
+  jobId?: string | null;
   notes?: string | null;
 }) {
   return moveStock({ ...args, direction: "in" });

@@ -25,12 +25,18 @@ export default async function ClientsPage({
       company_name?: string | null;
       contact_name?: string | null;
       town?: string | null;
+      postcode?: string | null;
+      contact_email?: string | null;
+      contact_number?: string | null;
     }) => {
       if (!q) return true;
       const hay = [
         c.company_name,
         c.contact_name,
         c.town,
+        c.postcode,
+        c.contact_email,
+        c.contact_number,
       ]
         .filter(Boolean)
         .join(" ")
@@ -100,7 +106,9 @@ export default async function ClientsPage({
                   company_name: string;
                   contact_name?: string | null;
                   contact_email?: string | null;
+                  contact_number?: string | null;
                   town?: string | null;
+                  postcode?: string | null;
                   active_jobs_count?: number;
                 }) => (
                   <tr key={c.id} className="hover:bg-slate-50">
@@ -114,9 +122,15 @@ export default async function ClientsPage({
                           {c.contact_email}
                         </span>
                       ) : null}
+                      {c.contact_number ? (
+                        <span className="block text-xs text-slate-500">
+                          {c.contact_number}
+                        </span>
+                      ) : null}
                     </td>
                     <td className="px-4 py-3 text-slate-700">
                       {c.town ?? "—"}
+                      {c.postcode ? ` · ${c.postcode}` : ""}
                     </td>
                     <td className="px-4 py-3 text-slate-700 tabular-nums">
                       {c.active_jobs_count ?? 0}

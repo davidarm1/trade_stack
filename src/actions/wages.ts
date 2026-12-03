@@ -6,14 +6,14 @@ import { revalidatePath } from "next/cache";
 import { postcodeDistanceMiles } from "@/lib/postcode-distance";
 import { resolveTravelDistanceSettings } from "@/lib/travel-distance-settings";
 
-async function requireWageManagerContext() {
+async function requireWageManagerContext(action = "apply travel pay") {
   const ctx = await getTenantContext();
   if (!ctx.success) return ctx;
   const role = await getCurrentUserRole();
   if (role !== "owner" && role !== "office") {
     return {
       success: false as const,
-      error: "Only owners and office staff can apply travel pay.",
+      error: `Only owners and office staff can ${action}.`,
     };
   }
   return ctx;
@@ -51,7 +51,7 @@ export async function getWages(filters?: {
 }
 
 export async function approveWage(id: string) {
-  const ctx = await getTenantContext();
+  const ctx = await requireWageManagerContext("approve wage rows");
   if (!ctx.success) return { data: null, error: ctx.error };
   const supabase = await createClient();
 
@@ -288,7 +288,7 @@ export async function applyTravelPayToWage(
 }
 
 export async function rejectWage(id: string, reason: string) {
-  const ctx = await getTenantContext();
+  const ctx = await requireWageManagerContext("reject wage rows");
   if (!ctx.success) return { data: null, error: ctx.error };
   const supabase = await createClient();
 

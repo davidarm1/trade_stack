@@ -4,12 +4,21 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { bookStockIn, bookStockOut } from "@/actions/stock";
 
+type JobOption = {
+  id: string;
+  job_number?: number | null;
+  title?: string | null;
+  client_name?: string | null;
+};
+
 export function StockMovementForm({
   stockItemId,
   currentQty,
+  jobs,
 }: {
   stockItemId: string;
   currentQty: number;
+  jobs: JobOption[];
 }) {
   const router = useRouter();
   const [direction, setDirection] = useState<"out" | "in">("out");
@@ -23,11 +32,12 @@ export function StockMovementForm({
     const form = new FormData(e.currentTarget);
     const quantity = Number(form.get("quantity") ?? 0);
     const notes = String(form.get("notes") ?? "") || null;
+    const jobId = String(form.get("job_id") ?? "") || null;
 
     const result =
       direction === "out"
-        ? await bookStockOut({ stockItemId, quantity, notes })
-        : await bookStockIn({ stockItemId, quantity, notes });
+        ? await bookStockOut({ stockItemId, quantity, jobId, notes })
+        : await bookStockIn({ stockItemId, quantity, jobId, notes });
 
     setPending(false);
     if (result.error || !result.data) {
@@ -91,6 +101,26 @@ export function StockMovementForm({
             }
             className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
           />
+        </div>
+        <div>
+          <label className="block text-sm font-medium text-slate-700">
+            Job (optional)
+          </label>
+          <select
+            name="job_id"
+            className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+          >
+            <option value="">
+              No job — movement not attached to a booking
+            </option>
+            {jobs.map((job) => (
+              <option key={job.id} value={job.id}>
+                {job.job_number != null ? `#${job.job_number} ` : ""}
+                {job.title ?? "Job"}
+                {job.client_name ? ` — ${job.client_name}` : ""}
+              </option>
+            ))}
+          </select>
         </div>
         {error && (
           <p className="text-sm text-red-600" role="alert">

@@ -178,6 +178,7 @@ async function buildJobSheetPdf(args: {
     { data: engineer },
     { data: completion },
     { data: images },
+    { data: movementRows },
   ] = await Promise.all([
     supabase.from("tenants").select("*").eq("id", tenantId).maybeSingle(),
     supabase.from("settings").select("field_key, field_value").eq("tenant_id", tenantId),
@@ -200,6 +201,12 @@ async function buildJobSheetPdf(args: {
       .eq("job_id", jobId)
       .eq("tenant_id", tenantId)
       .order("uploaded_at", { ascending: true }),
+    supabase
+      .from("stock_movements")
+      .select("*, stock_item:stock_items(name, unit)")
+      .eq("job_id", jobId)
+      .eq("tenant_id", tenantId)
+      .order("moved_at", { ascending: true }),
   ]);
 
   // ── Settings resolution ──────────────────────────────────────────────────
@@ -438,7 +445,17 @@ async function buildJobSheetPdf(args: {
   );
 
   const partsUsed = opt((completion as { parts_used?: string | null } | null)?.parts_used);
-  if (partsUsed) drawSection("PARTS USED", partsUsed);
+  const movementLines = (movementRows ?? [])
+    .map((m) => {
+      const name = opt((m.stock_item as { name?: string | null } | null)?.name);
+      if (!name) return null;
+      const unit = opt((m.stock_item as { unit?: string | null } | null)?.unit);
+      const verb = m.direction === "in" ? "Returned" : "Used";
+      return `${verb}: ${name} × ${m.quantity ?? 1}${unit ? ` ${unit}` : ""}`;
+    })
+    .filter(Boolean);
+  const partsUsedFull = [partsUsed, ...movementLines].filter(Boolean).join("\n");
+  if (partsUsedFull) drawSection("PARTS USED", partsUsedFull);
 
   const recommendations = opt((completion as { recommendations?: string | null } | null)?.recommendations);
   if (recommendations) drawSection("RECOMMENDATIONS", recommendations);

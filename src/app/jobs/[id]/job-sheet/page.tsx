@@ -43,6 +43,7 @@ export default async function JobSheetStandalonePage({
     { data: engineer },
     { data: completion },
     { data: images },
+    { data: stockMovementRows },
   ] = await Promise.all([
     supabase.from("tenants").select("*").eq("id", job.tenant_id).maybeSingle(),
     supabase.from("settings").select("field_key, field_value").eq("tenant_id", job.tenant_id),
@@ -70,6 +71,12 @@ export default async function JobSheetStandalonePage({
       .eq("job_id", id)
       .eq("tenant_id", job.tenant_id)
       .order("uploaded_at", { ascending: true }),
+    supabase
+      .from("stock_movements")
+      .select("*, stock_item:stock_items(name, unit)")
+      .eq("job_id", id)
+      .eq("tenant_id", job.tenant_id)
+      .order("moved_at", { ascending: true }),
   ]);
 
   const settings = Object.fromEntries(
@@ -182,6 +189,12 @@ export default async function JobSheetStandalonePage({
         }
         startTime={opt((completion as { start_time?: string | null } | null)?.start_time)}
         finishTime={opt((completion as { finish_time?: string | null } | null)?.finish_time)}
+        stockMovements={(stockMovementRows ?? []).map((m) => ({
+          itemName: opt((m.stock_item as { name?: string | null } | null)?.name),
+          direction: m.direction === "in" ? "in" : "out",
+          quantity: m.quantity != null ? Number(m.quantity) : null,
+          movedAt: m.moved_at != null ? String(m.moved_at) : null,
+        }))}
         photos={(images ?? []).map((image) => {
           const stored = String(image.image_url ?? "");
           return {
