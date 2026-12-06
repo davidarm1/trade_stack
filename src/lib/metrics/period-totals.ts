@@ -65,7 +65,10 @@ type ComputedMetrics = {
   overdueEscalated: { count: number; value: number };
 };
 
-export type PeriodMetrics = ComputedMetrics & { currencyCode: string | null };
+export type PeriodMetrics = ComputedMetrics & {
+  currencyCode: string | null;
+  defaultPaymentTermsDays: number | null;
+};
 
 function pad2(n: number): string {
   return String(n).padStart(2, "0");
@@ -222,6 +225,7 @@ export type ComputeInput = {
   year: number;
   month: number;
   now: Date;
+  tenantDefaultTermsDays?: number | null;
 };
 
 export function computePeriodMetrics({
@@ -234,6 +238,7 @@ export function computePeriodMetrics({
   year,
   month,
   now,
+  tenantDefaultTermsDays = null,
 }: ComputeInput): ComputedMetrics {
   const { start: monthStart, end: monthEnd } = londonMonthBounds(year, month);
   const { weekStartKey, weekEndKey } = londonWeekDateKeys(now);
@@ -266,9 +271,9 @@ export function computePeriodMetrics({
 
   const todayJobs = workQueue.filter((j) => dateKeyInRange(j.date_onsite, todayKey, todayKey));
 
-  const todoJobs = jobs.filter((j) => inTodoBucket(j));
-  const outstandingJobs = jobs.filter((j) => inOutstandingBucket(j));
-  const overdueJobs = jobs.filter((j) => inOverdueBucket(j));
+  const todoJobs = jobs.filter((j) => inTodoBucket(j, tenantDefaultTermsDays));
+  const outstandingJobs = jobs.filter((j) => inOutstandingBucket(j, tenantDefaultTermsDays));
+  const overdueJobs = jobs.filter((j) => inOverdueBucket(j, tenantDefaultTermsDays));
 
   const invoicedThisMonth = jobs.filter((j) =>
     tsInRange(j.invoice_sent_at, monthStart, monthEnd),
@@ -473,7 +478,7 @@ export async function getPeriodMetrics(
       .from("job_latest_followup")
       .select("job_id, status, next_action_date")
       .eq("tenant_id", tenantId),
-    supabase.from("tenants").select("currency").eq("id", tenantId).maybeSingle(),
+    supabase.from("tenants").select("currency, default_payment_terms_days").eq("id", tenantId).maybeSingle(),
   ]);
 
   const jobs = (jobsRes.data ?? []) as JobRow[];
@@ -493,8 +498,14 @@ export async function getPeriodMetrics(
   const followups = (followupsRes.data ?? []) as FollowupRow[];
   const currencyCode = (tenantRes.data?.currency as string | null) ?? null;
 
+  const rawTerms = (tenantRes.data as { default_payment_terms_days?: number | null } | null)
+    ?.default_payment_terms_days;
+  const defaultPaymentTermsDays =
+    rawTerms == null || Number.isNaN(Number(rawTerms)) ? null : Number(rawTerms);
+
   return {
     currencyCode,
-    ...computePeriodMetrics({ jobs, receiptsTotal, receiptsVatTotal, wagesPaid, quotesRows, followups, year, month, now }),
+    defaultPaymentTermsDays,
+    ...computePeriodMetrics({ jobs, receiptsTotal, receiptsVatTotal, wagesPaid, quotesRows, followups, year, month, now, tenantDefaultTermsDays: defaultPaymentTermsDays }),
   };
 }

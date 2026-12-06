@@ -31,15 +31,24 @@ export function parsePayTab(v: string | undefined): PayTab {
 }
 
 /** Jobs still in billing pipeline (excludes paid). */
-export function inTodoBucket(j: JobPayFields): boolean {
-  return classifyBillingBucket(j) === "todo";
+export function inTodoBucket(
+  j: JobPayFields,
+  tenantDefaultTermsDays: number | null = null,
+): boolean {
+  return classifyBillingBucket(j, tenantDefaultTermsDays) === "todo";
 }
 
-export function inOverdueBucket(j: JobPayFields): boolean {
-  return classifyBillingBucket(j) === "overdue";
+export function inOverdueBucket(
+  j: JobPayFields,
+  tenantDefaultTermsDays: number | null = null,
+): boolean {
+  return classifyBillingBucket(j, tenantDefaultTermsDays) === "overdue";
 }
 
-function classifyBillingBucket(j: JobPayFields): BillingBucket {
+function classifyBillingBucket(
+  j: JobPayFields,
+  tenantDefaultTermsDays: number | null = null,
+): BillingBucket {
   if (isPaid(j)) return null;
   const payment = (j.payment_status ?? "").toLowerCase();
   if (payment === "overdue") return "overdue";
@@ -52,37 +61,49 @@ function classifyBillingBucket(j: JobPayFields): BillingBucket {
   const sentAtMs = Date.parse(sentAtRaw);
   if (!Number.isFinite(sentAtMs)) return "outstanding";
 
-  const terms =
-    j.payment_terms_days == null || Number.isNaN(Number(j.payment_terms_days))
-      ? 30
-      : Number(j.payment_terms_days);
+  const terms = paymentTermsDaysOrDefault(j, tenantDefaultTermsDays);
 
   const dueMs = invoiceDueMsFromSentAt(sentAtMs, terms);
   return Date.now() > dueMs ? "overdue" : "outstanding";
 }
 
-export function inOutstandingBucket(j: JobPayFields): boolean {
-  return classifyBillingBucket(j) === "outstanding";
+export function inOutstandingBucket(
+  j: JobPayFields,
+  tenantDefaultTermsDays: number | null = null,
+): boolean {
+  return classifyBillingBucket(j, tenantDefaultTermsDays) === "outstanding";
 }
 
-export function matchesPayTab(j: JobPayFields, pay: PayTab): boolean {
+export function matchesPayTab(
+  j: JobPayFields,
+  pay: PayTab,
+  tenantDefaultTermsDays: number | null = null,
+): boolean {
   if (pay === "work") return false;
-  if (pay === "todo") return inTodoBucket(j);
-  if (pay === "overdue") return inOverdueBucket(j);
-  return inOutstandingBucket(j);
+  if (pay === "todo") return inTodoBucket(j, tenantDefaultTermsDays);
+  if (pay === "overdue") return inOverdueBucket(j, tenantDefaultTermsDays);
+  return inOutstandingBucket(j, tenantDefaultTermsDays);
 }
 
 export function sumJobAmounts(jobs: JobPayFields[]): number {
   return jobs.reduce((s, j) => s + jobAmount(j), 0);
 }
 
-/** Same default as `classifyBillingBucket` when job terms are unset. */
-export function paymentTermsDaysOrDefault(j: JobPayFields): number {
-  const terms =
-    j.payment_terms_days == null || Number.isNaN(Number(j.payment_terms_days))
-      ? 30
-      : Number(j.payment_terms_days);
-  return terms;
+/**
+ * Effective terms: job terms, then tenant default, then 30. Matches the invoice
+ * PDF chain (`job.payment_terms_days ?? tenant.default_payment_terms_days ?? 30`).
+ * 0 is a valid value; only null/undefined/NaN fall through.
+ */
+export function paymentTermsDaysOrDefault(
+  j: JobPayFields,
+  tenantDefaultTermsDays: number | null = null,
+): number {
+  for (const v of [j.payment_terms_days, tenantDefaultTermsDays]) {
+    if (v == null) continue;
+    const n = Number(v);
+    if (!Number.isNaN(n)) return n;
+  }
+  return 30;
 }
 
 /**

@@ -366,10 +366,10 @@ export default async function DashboardPage({
   };
 
   const overdueDebtRows: OverdueDebtRow[] = dashboardJobs
-    .filter((job) => inOverdueBucket(job))
+    .filter((job) => inOverdueBucket(job, metrics.defaultPaymentTermsDays))
     .map((job) => {
       const followup = followupMap.get(job.id) ?? null;
-      const dueMs = invoiceDueMs(job.invoice_sent_at, paymentTermsDaysOrDefault(job));
+      const dueMs = invoiceDueMs(job.invoice_sent_at, paymentTermsDaysOrDefault(job, metrics.defaultPaymentTermsDays));
       const daysLate = dueMs != null ? Math.max(1, -calendarDaysToInvoiceDue(dueMs)) : 0;
       const amount = jobAmount(job);
       return {

@@ -20,7 +20,7 @@ import {
   sumJobAmounts,
   type JobPayFields,
 } from "@/lib/jobs-payment-buckets";
-import { getTenantCurrencyCode } from "@/lib/tenant-currency";
+import { getTenantCurrencyCode, getTenantDefaultPaymentTermsDays } from "@/lib/tenant-currency";
 import { JobsDfiCell } from "./jobs-dfi-cell";
 import { JobsRowActions } from "./jobs-row-actions";
 import { JobsSearch } from "./jobs-search";
@@ -61,8 +61,8 @@ function scheduledInvoiceLabel(iso: string): string {
   }).format(new Date(iso));
 }
 
-function jobsDfiCellProps(j: JobsTableRow) {
-  const terms = paymentTermsDaysOrDefault(j as JobPayFields);
+function jobsDfiCellProps(j: JobsTableRow, tenantDefaultTermsDays: number | null) {
+  const terms = paymentTermsDaysOrDefault(j as JobPayFields, tenantDefaultTermsDays);
   const dueMs = invoiceDueMs(j.invoice_sent_at, terms);
   const daysToInvoiceDue =
     dueMs != null ? calendarDaysToInvoiceDue(dueMs) : null;
@@ -94,8 +94,8 @@ function jobsDfiCellProps(j: JobsTableRow) {
   };
 }
 
-function daysOverdueForJob(j: JobsTableRow): number {
-  const terms = paymentTermsDaysOrDefault(j as JobPayFields);
+function daysOverdueForJob(j: JobsTableRow, tenantDefaultTermsDays: number | null): number {
+  const terms = paymentTermsDaysOrDefault(j as JobPayFields, tenantDefaultTermsDays);
   const dueMs = invoiceDueMs(j.invoice_sent_at, terms);
   if (dueMs == null) return 0;
   return Math.max(1, -calendarDaysToInvoiceDue(dueMs));
@@ -119,6 +119,7 @@ function followupBucket(followup: FollowupRow | null, today: number): OverdueFol
 function sortOverdueList(
   jobs: JobsTableRow[],
   followupMap: Map<string, FollowupRow>,
+  tenantDefaultTermsDays: number | null,
 ): JobsTableRow[] {
   const todayStart = (() => {
     const d = new Date();
@@ -144,7 +145,7 @@ function sortOverdueList(
     if (ba !== bb) return bucketOrder[ba] - bucketOrder[bb];
 
     // Within same bucket, most overdue first
-    return daysOverdueForJob(b) - daysOverdueForJob(a);
+    return daysOverdueForJob(b, tenantDefaultTermsDays) - daysOverdueForJob(a, tenantDefaultTermsDays);
   });
 }
 
@@ -302,6 +303,7 @@ export default async function Page({
         return ((j as { status?: string | null }).status ?? "") === statusFilter;
       });
 
+  const tenantDefaultTermsDays = await getTenantDefaultPaymentTermsDays();
   const payRow = (j: unknown) => j as JobPayFields;
   const activeWorkStatuses = new Set(["open", "in_progress", "scheduled"]);
   const workQueue = statusFiltered.filter((j) => {
@@ -310,13 +312,13 @@ export default async function Page({
     return activeWorkStatuses.has(status);
   });
 
-  const todoForTotals = statusFiltered.filter((j) => inTodoBucket(payRow(j)));
+  const todoForTotals = statusFiltered.filter((j) => inTodoBucket(payRow(j), tenantDefaultTermsDays));
   const todoCount = todoForTotals.length;
   const outstandingForTotals = statusFiltered.filter((j) =>
-    inOutstandingBucket(payRow(j)),
+    inOutstandingBucket(payRow(j), tenantDefaultTermsDays),
   );
   const overdueForTotals = statusFiltered.filter((j) =>
-    inOverdueBucket(payRow(j)),
+    inOverdueBucket(payRow(j), tenantDefaultTermsDays),
   );
   const outstandingCount = outstandingForTotals.length;
   const overdueCount = overdueForTotals.length;
@@ -368,7 +370,7 @@ export default async function Page({
     ? statusFiltered
     : pay === "work"
       ? []
-      : statusFiltered.filter((j) => matchesPayTab(payRow(j), pay));
+      : statusFiltered.filter((j) => matchesPayTab(payRow(j), pay, tenantDefaultTermsDays));
 
   // Build the display list
   let list: JobsTableRow[] = searchMode
@@ -396,7 +398,7 @@ export default async function Page({
         jobMatchesFollowupFilter(followupFilter, followupMap.get(j.id) ?? null, todayStart.getTime()),
       );
     }
-    list = sortOverdueList(list, followupMap);
+    list = sortOverdueList(list, followupMap, tenantDefaultTermsDays);
   }
 
   const totalRows = statusFiltered.length;
@@ -662,12 +664,12 @@ export default async function Page({
                     </td>
                     {showDfiColumn ? (
                       <td className="px-4 py-3 text-slate-700">
-                        <JobsDfiCell {...jobsDfiCellProps(j)} />
+                        <JobsDfiCell {...jobsDfiCellProps(j, tenantDefaultTermsDays)} />
                       </td>
                     ) : null}
                     {showDaysOverdueColumn ? (
                       <td className="px-4 py-3 tabular-nums font-medium text-red-700">
-                        {daysOverdueForJob(j)}
+                        {daysOverdueForJob(j, tenantDefaultTermsDays)}
                       </td>
                     ) : null}
                     {showDaysAgoColumn ? (
