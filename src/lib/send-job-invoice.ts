@@ -1,12 +1,28 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { uploadToB2, publicUrlForB2Key } from "@/lib/b2";
-import { b2DownloadPathForKey, publicUrlFromStoredValue } from "@/lib/b2-links";
+import {
+  b2DownloadPathForKey,
+  normalizeB2ObjectKey,
+} from "@/lib/b2-links";
+import { appOrigin } from "@/lib/auth-links";
 import { buildStoredInvoicePdf } from "@/lib/invoice-pdf-store";
 import { sendInvoiceEmail } from "@/lib/resend";
 import { renderTradeCompanyEmail } from "@/emails/TradeCompanyEmail";
 import { jobInvoiceEmailSubject } from "@/lib/job-number";
 import { parseInvoiceRecipients } from "@/lib/invoice-recipients";
 import { getInvoicePayLink } from "@/lib/pay-link";
+
+/**
+ * Absolute authenticated download URL for a bare B2 key. Falls back to the
+ * public B2 URL when NEXT_PUBLIC_APP_URL is not configured so emails keep links.
+ */
+function emailFileLink(key: string): string {
+  try {
+    return `${appOrigin()}${b2DownloadPathForKey(key)}`;
+  } catch {
+    return publicUrlForB2Key(key);
+  }
+}
 
 export type InvoiceActor = { userId: string; membershipId: string | null };
 
@@ -100,7 +116,7 @@ export async function sendJobInvoiceCore(args: {
   const key = `tradestack/${tenantId}/invoices/${jobId}/v${nextVersion}_${fileName}`;
   await uploadToB2(buffer, key, "application/pdf");
   const downloadUrl = b2DownloadPathForKey(key);
-  const publicInvoiceUrl = publicUrlForB2Key(key);
+  const publicInvoiceUrl = emailFileLink(key);
 
   const now = new Date().toISOString();
 
@@ -143,7 +159,8 @@ export async function sendJobInvoiceCore(args: {
     title: String(jobMeta.title ?? "Invoice"),
   });
   const subject = `${companyName} — ${subjectCore}`;
-  const storedJobSheetLink = publicUrlFromStoredValue(jobMeta.jobsheet_url);
+  const jobSheetKey = normalizeB2ObjectKey(jobMeta.jobsheet_url as string | null);
+  const storedJobSheetLink = jobSheetKey ? emailFileLink(jobSheetKey) : null;
   // Only present when the company has connected Stripe and there is an amount due.
   const payUrl = await getInvoicePayLink({ tenantId, jobId }).catch(() => null);
   const html = await renderTradeCompanyEmail({
