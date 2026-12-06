@@ -83,7 +83,7 @@ export async function getSettingValue(fieldKey: string) {
   return { data: data?.field_value ?? null, error: null };
 }
 
-export async function upsertSettingValue(fieldKey: string, fieldValue: string) {
+export async function upsertSettingValue(fieldKey: string, fieldValue: string | null) {
   const ctx = await getTenantContext();
   if (!ctx.success) return { data: null, error: ctx.error };
   const supabase = await createClient();

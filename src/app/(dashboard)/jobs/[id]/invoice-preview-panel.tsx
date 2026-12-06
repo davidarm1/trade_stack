@@ -10,7 +10,7 @@ import {
   updateJobInvoiceDetails,
 } from "@/actions/jobs";
 import { updateClient } from "@/actions/clients";
-import { PAYMENT_TERMS_PRESETS } from "@/lib/payment-terms";
+import { PAYMENT_TERMS_PRESETS, paymentTermsOptionLabel } from "@/lib/payment-terms";
 import { b2DownloadPathFromStoredValue } from "@/lib/b2-links";
 import { parseWorkLines } from "@/lib/work-lines";
 
@@ -22,6 +22,9 @@ type MaterialRow = {
 
 type Props = {
   jobId: string;
+  /** Tenant-configured options (days); falls back to presets when empty/omitted. */
+  paymentTermsOptions?: number[];
+  defaultPaymentTermsDays?: number | null;
   labourLabel: string;
   currentInvoiceUrl: string | null;
   currentJobSheetUrl: string | null;
@@ -77,6 +80,8 @@ export function InvoicePreviewPanel({
   initial,
   addressInitial,
   jobSheetInitial,
+  paymentTermsOptions,
+  defaultPaymentTermsDays = null,
 }: Props) {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<"invoice" | "jobsheet">("invoice");
@@ -85,13 +90,24 @@ export function InvoicePreviewPanel({
   const [msg, setMsg] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
   const [savedJobSheetUrl, setSavedJobSheetUrl] = useState(currentJobSheetUrl);
+  const baseTermsOptions =
+    paymentTermsOptions && paymentTermsOptions.length > 0
+      ? paymentTermsOptions
+      : [...PAYMENT_TERMS_PRESETS];
+  // Selected value: job terms, else tenant default, if in the list; else first option.
+  const effectiveTerms = initial.payment_terms_days ?? defaultPaymentTermsDays;
+  const initialTermsValue =
+    initial.payment_terms_days != null
+      ? String(initial.payment_terms_days)
+      : effectiveTerms != null && baseTermsOptions.includes(effectiveTerms)
+        ? String(effectiveTerms)
+        : String(baseTermsOptions[0]);
   const [fields, setFields] = useState({
     client_name: clientName,
     custom_invoice_number: initial.custom_invoice_number ?? "",
     custom_po_number: initial.custom_po_number ?? "",
     client_order_number: initial.client_order_number ?? "",
-    payment_terms_days:
-      initial.payment_terms_days != null ? String(initial.payment_terms_days) : "",
+    payment_terms_days: initialTermsValue,
     labour_charge:
       initial.labour_charge != null ? String(initial.labour_charge) : "",
     vat_rate: initial.vat_rate != null ? String(initial.vat_rate) : "",
@@ -317,6 +333,17 @@ export function InvoicePreviewPanel({
     }
   }
 
+  const termsOptions = [...baseTermsOptions];
+  const currentTerms = Number(fields.payment_terms_days);
+  if (
+    fields.payment_terms_days !== "" &&
+    Number.isFinite(currentTerms) &&
+    !termsOptions.includes(currentTerms)
+  ) {
+    termsOptions.push(currentTerms);
+    termsOptions.sort((a, b) => a - b);
+  }
+
   return (
     <section className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
       <div className="mb-4 flex border-b border-slate-200">
@@ -423,26 +450,16 @@ export function InvoicePreviewPanel({
               Payment terms
               <select
                 className={inputCls}
-                value={
-                  PAYMENT_TERMS_PRESETS.some(
-                    (days) => String(days) === fields.payment_terms_days,
-                  )
-                    ? fields.payment_terms_days
-                    : "14"
-                }
+                value={fields.payment_terms_days}
                 onChange={(e) => {
                   const next = e.target.value;
                   setFields((f) => ({ ...f, payment_terms_days: next }));
                   void savePaymentTermsDays(next);
                 }}
               >
-                {PAYMENT_TERMS_PRESETS.map((days) => (
+                {termsOptions.map((days) => (
                   <option key={days} value={String(days)}>
-                    {days === 0
-                      ? "Due on receipt"
-                      : days === 30
-                        ? "1 month"
-                        : `${days} days`}
+                    {paymentTermsOptionLabel(days)}
                   </option>
                 ))}
               </select>

@@ -1,5 +1,25 @@
 export const PAYMENT_TERMS_PRESETS = [0, 7, 14, 30] as const;
 
+export const PAYMENT_TERMS_OPTIONS_SETTING_KEY = "payment_terms_options";
+
+/** Parses "0, 7, 28,30" into a deduped, ascending list of non-negative integers. */
+export function parsePaymentTermsOptions(raw: string | null | undefined): number[] {
+  const out = new Set<number>();
+  for (const part of String(raw ?? "").split(",")) {
+    const t = part.trim();
+    if (!/^\d+$/.test(t)) continue;
+    const n = Number(t);
+    if (Number.isSafeInteger(n)) out.add(n);
+  }
+  return [...out].sort((a, b) => a - b);
+}
+
+/** Dropdown label: 0 -> "Due on receipt", 30 -> "1 month", else "N days". */
+export function paymentTermsOptionLabel(days: number): string {
+  if (days === 0) return "Due on receipt";
+  return paymentTermsLabel(days);
+}
+
 export type PaymentTermsPreset = (typeof PAYMENT_TERMS_PRESETS)[number];
 
 export function paymentTermsLabel(days: number | null | undefined): string {

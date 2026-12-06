@@ -5,6 +5,7 @@ import { resolveBrandingFromSettings } from "@/lib/branding-settings";
 import { fetchLogoBytes } from "@/lib/fetch-logo-bytes";
 import { formatJobRefFormal } from "@/lib/job-number";
 import { compactTemplateBlock, multilineTemplateBlock } from "@/lib/text-template";
+import { paymentTermsDaysOrDefault, type JobPayFields } from "@/lib/jobs-payment-buckets";
 import { resolveInvoiceFooterText } from "@/lib/invoice-footer";
 
 export const runtime = "nodejs";
@@ -168,10 +169,14 @@ export async function GET(
     bank_details: multilineTemplateBlock(bankLines),
     bank_details_inline: compactTemplateBlock(bankLines),
   };
+  const termsDays = paymentTermsDaysOrDefault(
+    job as JobPayFields,
+    tenant?.default_payment_terms_days ?? null,
+  );
   const invoiceFooterText = resolveInvoiceFooterText({
     template: footerTemplate,
     values: footerValues,
-    paymentTermsDays: job.payment_terms_days ?? tenant?.default_payment_terms_days ?? 30,
+    paymentTermsDays: termsDays,
   });
   const footerUsesBankDetails = /##(?:bank_[a-z0-9_]+|bank_details)##|\{\{(?:bank_[a-z0-9_]+|bank_details)\}\}/i.test(footerTemplate);
 
@@ -194,8 +199,10 @@ export async function GET(
     .filter(Boolean);
 
   const invoiceDate = new Date();
-  const termsDays = toNumber(job.payment_terms_days ?? tenant?.default_payment_terms_days, 30);
-  const dueDate = new Date(invoiceDate.getTime() + termsDays * 24 * 60 * 60 * 1000);
+  const dueDate =
+    termsDays == null
+      ? null
+      : new Date(invoiceDate.getTime() + termsDays * 24 * 60 * 60 * 1000);
   const jobRef =
     formatJobRefFormal(job.job_number as number | null | undefined) ||
     `JOB-${String(job.id).slice(0, 8)}`;
@@ -298,7 +305,7 @@ export async function GET(
   for (const [label, value] of [
     ["Invoice Number", invoiceNumber],
     ["Invoice Date", invoiceDate.toLocaleDateString("en-GB")],
-    ["Due Date", dueDate.toLocaleDateString("en-GB")],
+    ["Due Date", dueDate ? dueDate.toLocaleDateString("en-GB") : "—"],
     ["Job Reference", jobRef],
   ] as const) {
     page.drawText(`${label}:`, { x: metaX, y: metaY, size: 9, font: bold, color: NAVY });
@@ -555,9 +562,14 @@ export async function GET(
     color: BORDER,
   });
   page.drawText(
-    `${companyName ? `${companyName} • ` : ""}Payment terms: ${termsDays} days${
-      tenant?.vat_number ? ` • VAT No: ${tenant.vat_number}` : ""
-    }${vatRegistered ? "" : " • VAT not charged"}`,
+    [
+      companyName,
+      termsDays == null ? "" : `Payment terms: ${termsDays} days`,
+      tenant?.vat_number ? `VAT No: ${tenant.vat_number}` : "",
+      vatRegistered ? "" : "VAT not charged",
+    ]
+      .filter(Boolean)
+      .join(" • "),
     { x: margin, y: footerY + 4, size: 8.5, font, color: TEXT },
   );
   if (!footerUsesBankDetails && bankLines.length > 0) {

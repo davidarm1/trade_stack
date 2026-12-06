@@ -3,6 +3,7 @@ import { resolveBrandingFromSettings } from "@/lib/branding-settings";
 import { fetchLogoBytes } from "@/lib/fetch-logo-bytes";
 import { compactTemplateBlock, multilineTemplateBlock } from "@/lib/text-template";
 import { resolveInvoiceFooterText } from "@/lib/invoice-footer";
+import { paymentTermsDaysOrDefault, type JobPayFields } from "@/lib/jobs-payment-buckets";
 import { LABOUR_LABEL_SETTING_KEY, resolveLabourLabel } from "@/lib/labour-label";
 import type { createClient } from "@/lib/supabase/server";
 
@@ -147,10 +148,14 @@ export async function buildStoredInvoicePdf(args: {
     bank_details: multilineTemplateBlock(bankLines),
     bank_details_inline: compactTemplateBlock(bankLines),
   };
+  const termsDays = paymentTermsDaysOrDefault(
+    job as JobPayFields,
+    tenant?.default_payment_terms_days ?? null,
+  );
   const invoiceFooterText = resolveInvoiceFooterText({
     template: footerTemplate,
     values: footerValues,
-    paymentTermsDays: Number(job.payment_terms_days ?? tenant?.default_payment_terms_days ?? 30),
+    paymentTermsDays: termsDays,
   });
 
   const billingTo = [
@@ -179,8 +184,10 @@ export async function buildStoredInvoicePdf(args: {
     String(job.custom_invoice_number || `INV-${String(job.id).slice(0, 8)}-v${versionNo}`).trim();
   const fileName = `${invoiceNumber.replace(/[^\w-]+/g, "_")}.pdf`;
   const invoiceDate = new Date();
-  const termsDays = Number(job.payment_terms_days ?? tenant?.default_payment_terms_days ?? 30);
-  const dueDate = new Date(invoiceDate.getTime() + termsDays * 24 * 60 * 60 * 1000);
+  const dueDate =
+    termsDays == null
+      ? null
+      : new Date(invoiceDate.getTime() + termsDays * 24 * 60 * 60 * 1000);
 
   const { showLogo: wantLogo, showName: wantName } = resolveBrandingFromSettings(settings);
   const logoUrl =
@@ -233,7 +240,7 @@ export async function buildStoredInvoicePdf(args: {
     color: TEXT,
   });
   y -= 15;
-  page.drawText(`Due: ${dueDate.toLocaleDateString("en-GB")}`, {
+  page.drawText(`Due: ${dueDate ? dueDate.toLocaleDateString("en-GB") : "—"}`, {
     x: right - 150,
     y,
     size: 10,

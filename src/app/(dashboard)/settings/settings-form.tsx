@@ -15,6 +15,10 @@ import {
   resolveBrandingFromSettings,
 } from "@/lib/branding-settings";
 import {
+  PAYMENT_TERMS_OPTIONS_SETTING_KEY,
+  parsePaymentTermsOptions,
+} from "@/lib/payment-terms";
+import {
   DEFAULT_LABOUR_LABEL,
   LABOUR_LABEL_SETTING_KEY,
   resolveLabourLabel,
@@ -216,6 +220,19 @@ export function SettingsForm({
     if (labourErr) {
       setPending(false);
       setError(labourErr);
+      return;
+    }
+
+    const termsOptions = parsePaymentTermsOptions(
+      String(form.get("payment_terms_options") ?? ""),
+    );
+    const { error: termsErr } = await upsertSettingValue(
+      PAYMENT_TERMS_OPTIONS_SETTING_KEY,
+      termsOptions.length > 0 ? termsOptions.join(",") : null,
+    );
+    if (termsErr) {
+      setPending(false);
+      setError(termsErr);
       return;
     }
 
@@ -422,6 +439,20 @@ export function SettingsForm({
               type="number"
               min="0"
               defaultValue={tenant?.default_payment_terms_days ?? ""}
+              className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-slate-700">Payment terms options (days)</label>
+            <p className="mt-1 text-xs text-slate-500">
+              Comma-separated list shown in the invoice payment terms dropdown, e.g. 0,7,28,30.
+              Leave blank for the defaults.
+            </p>
+            <input
+              name="payment_terms_options"
+              type="text"
+              defaultValue={keyValues[PAYMENT_TERMS_OPTIONS_SETTING_KEY] ?? ""}
+              placeholder="0,7,28,30"
               className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
             />
           </div>

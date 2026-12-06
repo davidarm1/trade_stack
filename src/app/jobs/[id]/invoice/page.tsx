@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { resolveBrandingFromSettings } from "@/lib/branding-settings";
 import { createClient } from "@/lib/supabase/server";
 import { compactTemplateBlock, multilineTemplateBlock } from "@/lib/text-template";
+import { paymentTermsDaysOrDefault, type JobPayFields } from "@/lib/jobs-payment-buckets";
 import { resolveInvoiceFooterText } from "@/lib/invoice-footer";
 import { LABOUR_LABEL_SETTING_KEY, resolveLabourLabel } from "@/lib/labour-label";
 import { InvoiceView } from "./invoice-view";
@@ -93,10 +94,14 @@ export default async function JobInvoiceStandalonePage({
       settings.bank_swift || tenant?.bank_swift ? `SWIFT/BIC: ${settings.bank_swift || tenant?.bank_swift}` : null,
     ]),
   };
+  const termsDays = paymentTermsDaysOrDefault(
+    job as JobPayFields,
+    tenant?.default_payment_terms_days ?? null,
+  );
   const invoiceFooterText = resolveInvoiceFooterText({
     template: footerTemplate,
     values: footerValues,
-    paymentTermsDays: job.payment_terms_days ?? tenant?.default_payment_terms_days ?? 30,
+    paymentTermsDays: termsDays,
   });
   const footerUsesBankDetails = /##(?:bank_[a-z0-9_]+|bank_details)##|\{\{(?:bank_[a-z0-9_]+|bank_details)\}\}/i.test(footerTemplate);
 
@@ -142,9 +147,10 @@ export default async function JobInvoiceStandalonePage({
         showVatLine: vatRegistered,
         invoiceNumber: String(job.custom_invoice_number || `INV-${id.slice(0, 8)}`).trim(),
         invoiceDate: new Date().toLocaleDateString("en-GB"),
-        dueDate: new Date(
-          Date.now() + Number((job.payment_terms_days ?? tenant?.default_payment_terms_days ?? 30) || 30) * 24 * 60 * 60 * 1000,
-        ).toLocaleDateString("en-GB"),
+        dueDate:
+          termsDays == null
+            ? "—"
+            : new Date(Date.now() + termsDays * 24 * 60 * 60 * 1000).toLocaleDateString("en-GB"),
         jobReference: String(job.job_number ?? "").trim() || id.slice(0, 8),
         clientName: String(client?.company_name || client?.contact_name || "").trim(),
         billingAddress1: String(client?.address1 || "").trim(),

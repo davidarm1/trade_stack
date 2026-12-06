@@ -68,7 +68,7 @@ export function JobsDfiCell({
   jobTitle: string | null;
   daysFromInvoice: number | null;
   invoiceDateLabel: string;
-  paymentTermsDays: number;
+  paymentTermsDays: number | null;
   dueDateLabel: string;
   daysToInvoiceDue: number | null;
   invoiceSentToEmail: string | null;
@@ -163,7 +163,7 @@ export function JobsDfiCell({
         </div>
         <div>
           <div className="font-medium text-slate-500">Payment Days Agreed:</div>
-          <div className="text-slate-900">{paymentTermsDays}</div>
+          <div className="text-slate-900">{paymentTermsDays ?? "—"}</div>
         </div>
         <div>
           <div className="font-medium text-slate-500">Due Date:</div>

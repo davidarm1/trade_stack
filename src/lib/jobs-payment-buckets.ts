@@ -62,6 +62,8 @@ function classifyBillingBucket(
   if (!Number.isFinite(sentAtMs)) return "outstanding";
 
   const terms = paymentTermsDaysOrDefault(j, tenantDefaultTermsDays);
+  // No terms means no due date, so it can never be overdue.
+  if (terms == null) return "outstanding";
 
   const dueMs = invoiceDueMsFromSentAt(sentAtMs, terms);
   return Date.now() > dueMs ? "overdue" : "outstanding";
@@ -90,20 +92,19 @@ export function sumJobAmounts(jobs: JobPayFields[]): number {
 }
 
 /**
- * Effective terms: job terms, then tenant default, then 30. Matches the invoice
- * PDF chain (`job.payment_terms_days ?? tenant.default_payment_terms_days ?? 30`).
+ * Effective terms: job terms, then tenant default, then null (no terms).
  * 0 is a valid value; only null/undefined/NaN fall through.
  */
 export function paymentTermsDaysOrDefault(
   j: JobPayFields,
   tenantDefaultTermsDays: number | null = null,
-): number {
+): number | null {
   for (const v of [j.payment_terms_days, tenantDefaultTermsDays]) {
     if (v == null) continue;
     const n = Number(v);
     if (!Number.isNaN(n)) return n;
   }
-  return 30;
+  return null;
 }
 
 /**
@@ -144,8 +145,9 @@ export function invoiceDueMsFromSentAt(
  */
 export function invoiceDueMs(
   invoiceSentAt: string | null | undefined,
-  paymentTermsDays: number,
+  paymentTermsDays: number | null,
 ): number | null {
+  if (paymentTermsDays == null) return null;
   const raw = String(invoiceSentAt ?? "").trim();
   if (!raw) return null;
   const sentAtMs = Date.parse(raw);

@@ -8,7 +8,7 @@ import { getAssignableEngineers } from "@/actions/team";
 import { getCurrentTenantLabourLabel } from "@/actions/settings";
 import { getDashboardUserRole } from "@/lib/dashboard-role";
 import { formatCurrency } from "@/lib/format-currency";
-import { getTenantCurrencyCode } from "@/lib/tenant-currency";
+import { getPaymentTermsOptions, getTenantCurrencyCode, getTenantDefaultPaymentTermsDays } from "@/lib/tenant-currency";
 import {
   formatJobRefFormal,
   jobInvoiceEmailSubject,
@@ -102,6 +102,10 @@ export default async function Page({
   }
 
   const currencyCode = await getTenantCurrencyCode();
+  const [paymentTermsOptions, defaultPaymentTermsDays] = await Promise.all([
+    getPaymentTermsOptions(),
+    getTenantDefaultPaymentTermsDays(),
+  ]);
   // Owner/office can complete a job without a client signature; engineers
   // still must wait for one.
   const userRole = await getDashboardUserRole();
@@ -517,6 +521,8 @@ export default async function Page({
         <InvoicePreviewPanel
           jobId={j.id}
           labourLabel={labourLabel}
+          paymentTermsOptions={paymentTermsOptions}
+          defaultPaymentTermsDays={defaultPaymentTermsDays}
           currentInvoiceUrl={b2DownloadPathFromStoredValue(currentInvoiceVersion?.public_url)}
           currentJobSheetUrl={b2DownloadPathFromStoredValue(j.jobsheet_url)}
           invoiceVersions={invoiceVersions}
