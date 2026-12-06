@@ -24,6 +24,21 @@ function emailFileLink(key: string): string {
   }
 }
 
+/**
+ * Invoices can only be sent on completed work. A job that has already had an
+ * invoice sent is "invoiced"; that is still allowed so a later version can go out.
+ * Returns an error message for the office user, or null if sending is allowed.
+ */
+export function invoiceSendStatusError(job: {
+  status?: string | null;
+  invoice_sent_at?: string | null;
+}): string | null {
+  const status = String(job.status ?? "").trim().toLowerCase();
+  if (status === "completed") return null;
+  if (status === "invoiced" && job.invoice_sent_at) return null;
+  return "Invoices can only be sent on completed jobs. Mark the job as completed first.";
+}
+
 export type InvoiceActor = { userId: string; membershipId: string | null };
 
 /**
@@ -47,11 +62,13 @@ export async function sendJobInvoiceCore(args: {
 
   const { data: jobMeta, error: jobMetaErr } = await supabase
     .from("jobs")
-    .select("id, title, job_number, client_id, jobsheet_url")
+    .select("id, title, job_number, client_id, jobsheet_url, status, invoice_sent_at")
     .eq("id", jobId)
     .eq("tenant_id", tenantId)
     .maybeSingle();
   if (jobMetaErr || !jobMeta) return { data: null, error: jobMetaErr?.message ?? "Job not found." };
+  const statusError = invoiceSendStatusError(jobMeta);
+  if (statusError) return { data: null, error: statusError };
 
   const [{ data: tenant }, { data: settingRows }] = await Promise.all([
     supabase

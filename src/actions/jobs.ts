@@ -13,7 +13,7 @@ import {
   normalizeB2ObjectKey,
   publicUrlFromStoredValue,
 } from "@/lib/b2-links";
-import { sendJobInvoiceCore } from "@/lib/send-job-invoice";
+import { invoiceSendStatusError, sendJobInvoiceCore } from "@/lib/send-job-invoice";
 import { parseInvoiceRecipients } from "@/lib/invoice-recipients";
 import { sendInvoiceEmail } from "@/lib/resend";
 import { renderTradeCompanyEmail } from "@/emails/TradeCompanyEmail";
@@ -720,12 +720,14 @@ export async function scheduleJobInvoice(
 
   const { data: job, error: jobErr } = await supabase
     .from("jobs")
-    .select("id, approved_at")
+    .select("id, approved_at, status, invoice_sent_at")
     .eq("id", jobId)
     .eq("tenant_id", ctx.tenantId)
     .maybeSingle();
   if (jobErr || !job) return { data: null, error: jobErr?.message ?? "Job not found." };
   if (!job.approved_at) return { data: null, error: "Approve the job before scheduling its invoice." };
+  const statusError = invoiceSendStatusError(job);
+  if (statusError) return { data: null, error: statusError };
 
   const { error } = await supabase
     .from("jobs")
