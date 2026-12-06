@@ -110,10 +110,9 @@ export async function updateStockItem(id: string, data: StockItemInsert) {
 }
 
 /**
- * Book stock in or out. Not race-safe under concurrent bookings of the same
- * item (read-then-write on current_qty) — fine for a single small team;
- * revisit with a Postgres RPC (atomic UPDATE ... SET current_qty = current_qty ± qty)
- * if this becomes contended.
+ * Book stock in or out atomically via the `book_stock_movement` Postgres
+ * function (row lock + sufficiency check + ledger insert + quantity update in
+ * one transaction).
  */
 async function moveStock(args: {
   stockItemId: string;
@@ -130,43 +129,26 @@ async function moveStock(args: {
   }
   const supabase = await createClient();
 
-  const { data: item, error: itemErr } = await supabase
-    .from("stock_items")
-    .select("id, current_qty")
-    .eq("id", args.stockItemId)
-    .eq("tenant_id", ctx.tenantId)
-    .maybeSingle();
-
-  if (itemErr) return { data: null, error: itemErr.message };
-  if (!item) return { data: null, error: "Stock item not found." };
-
-  const delta = args.direction === "in" ? args.quantity : -args.quantity;
-  const nextQty = Number(item.current_qty) + delta;
-  if (nextQty < 0) {
-    return { data: null, error: "Not enough stock to book out that quantity." };
-  }
-
-  const { error: moveErr } = await supabase.from("stock_movements").insert({
-    tenant_id: ctx.tenantId,
-    stock_item_id: args.stockItemId,
-    direction: args.direction,
-    quantity: args.quantity,
-    job_id: args.jobId ?? null,
-    vehicle_id: args.vehicleId ?? null,
-    membership_id: ctx.membershipId,
-    notes: args.notes ?? null,
+  const { error: rpcErr } = await supabase.rpc("book_stock_movement", {
+    p_tenant_id: ctx.tenantId,
+    p_membership_id: ctx.membershipId,
+    p_stock_item_id: args.stockItemId,
+    p_scope: "store",
+    p_direction: args.direction,
+    p_quantity: args.quantity,
+    p_job_id: args.jobId ?? null,
+    p_vehicle_id: args.vehicleId ?? null,
+    p_notes: args.notes ?? null,
   });
-  if (moveErr) return { data: null, error: moveErr.message };
+  if (rpcErr) return { data: null, error: rpcErr.message };
 
-  const { data: updated, error: updateErr } = await supabase
+  const { data: updated, error: readErr } = await supabase
     .from("stock_items")
-    .update({ current_qty: nextQty, updated_at: new Date().toISOString() })
+    .select("*")
     .eq("id", args.stockItemId)
     .eq("tenant_id", ctx.tenantId)
-    .select()
     .single();
-
-  if (updateErr) return { data: null, error: updateErr.message };
+  if (readErr) return { data: null, error: readErr.message };
   revalidatePath("/store-room");
   revalidatePath(`/store-room/${args.stockItemId}`);
   return { data: updated as StockItem, error: null };

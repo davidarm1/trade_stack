@@ -40,74 +40,29 @@ export async function allocateStockToVan(args: {
   }
   const supabase = await createClient();
 
-  const { data: item, error: itemErr } = await supabase
-    .from("stock_items")
-    .select("id, current_qty")
-    .eq("id", args.stockItemId)
-    .eq("tenant_id", ctx.tenantId)
-    .maybeSingle();
-  if (itemErr) return { data: null, error: itemErr.message };
-  if (!item) return { data: null, error: "Stock item not found." };
-  if (Number(item.current_qty) < args.quantity) {
-    return { data: null, error: "Not enough store-room stock to allocate." };
-  }
-
-  const { error: moveErr } = await supabase.from("stock_movements").insert({
-    tenant_id: ctx.tenantId,
-    stock_item_id: args.stockItemId,
-    direction: "out",
-    quantity: args.quantity,
-    vehicle_id: args.vehicleId,
-    membership_id: ctx.membershipId,
-    notes: "Allocated to van",
+  const { error: rpcErr } = await supabase.rpc("book_stock_movement", {
+    p_tenant_id: ctx.tenantId,
+    p_membership_id: ctx.membershipId,
+    p_stock_item_id: args.stockItemId,
+    p_scope: "van_load",
+    p_direction: "out",
+    p_quantity: args.quantity,
+    p_job_id: null,
+    p_vehicle_id: args.vehicleId,
+    p_notes: "Allocated to van",
   });
-  if (moveErr) return { data: null, error: moveErr.message };
-
-  const { error: itemUpdateErr } = await supabase
-    .from("stock_items")
-    .update({
-      current_qty: Number(item.current_qty) - args.quantity,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", args.stockItemId)
-    .eq("tenant_id", ctx.tenantId);
-  if (itemUpdateErr) return { data: null, error: itemUpdateErr.message };
-
-  const { data: existing } = await supabase
-    .from("van_stock")
-    .select("id, quantity")
-    .eq("tenant_id", ctx.tenantId)
-    .eq("vehicle_id", args.vehicleId)
-    .eq("stock_item_id", args.stockItemId)
-    .maybeSingle();
-
-  if (existing) {
-    const { data: row, error } = await supabase
-      .from("van_stock")
-      .update({
-        quantity: Number(existing.quantity) + args.quantity,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", existing.id)
-      .select()
-      .single();
-    if (error) return { data: null, error: error.message };
-    revalidatePath(`/van-stock/${args.vehicleId}`);
-    return { data: row as VanStock, error: null };
-  }
+  if (rpcErr) return { data: null, error: rpcErr.message };
 
   const { data: row, error } = await supabase
     .from("van_stock")
-    .insert({
-      tenant_id: ctx.tenantId,
-      vehicle_id: args.vehicleId,
-      stock_item_id: args.stockItemId,
-      quantity: args.quantity,
-    })
-    .select()
+    .select("*")
+    .eq("tenant_id", ctx.tenantId)
+    .eq("vehicle_id", args.vehicleId)
+    .eq("stock_item_id", args.stockItemId)
     .single();
   if (error) return { data: null, error: error.message };
   revalidatePath(`/van-stock/${args.vehicleId}`);
+  revalidatePath("/store-room");
   return { data: row as VanStock, error: null };
 }
 
@@ -129,42 +84,27 @@ export async function useStockOnVanStock(args: {
   }
   const supabase = await createClient();
 
-  const { data: row, error: rowErr } = await supabase
+  const { error: rpcErr } = await supabase.rpc("book_stock_movement", {
+    p_tenant_id: ctx.tenantId,
+    p_membership_id: ctx.membershipId,
+    p_stock_item_id: args.stockItemId,
+    p_scope: "van_use",
+    p_direction: "out",
+    p_quantity: args.quantity,
+    p_job_id: args.jobId,
+    p_vehicle_id: args.vehicleId,
+    p_notes: "Used from van on job",
+  });
+  if (rpcErr) return { data: null, error: rpcErr.message };
+
+  const { data: updated, error: readErr } = await supabase
     .from("van_stock")
-    .select("id, quantity")
+    .select("*")
     .eq("tenant_id", ctx.tenantId)
     .eq("vehicle_id", args.vehicleId)
     .eq("stock_item_id", args.stockItemId)
-    .maybeSingle();
-  if (rowErr) return { data: null, error: rowErr.message };
-  if (!row) return { data: null, error: "This item is not on the van." };
-  if (Number(row.quantity) < args.quantity) {
-    return { data: null, error: "Not enough stock on the van to use that quantity." };
-  }
-
-  const { error: moveErr } = await supabase.from("stock_movements").insert({
-    tenant_id: ctx.tenantId,
-    stock_item_id: args.stockItemId,
-    direction: "out",
-    quantity: args.quantity,
-    job_id: args.jobId,
-    vehicle_id: args.vehicleId,
-    membership_id: ctx.membershipId,
-    notes: "Used from van on job",
-  });
-  if (moveErr) return { data: null, error: moveErr.message };
-
-  const { data: updated, error: updateErr } = await supabase
-    .from("van_stock")
-    .update({
-      quantity: Number(row.quantity) - args.quantity,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", row.id)
-    .eq("tenant_id", ctx.tenantId)
-    .select()
     .single();
-  if (updateErr) return { data: null, error: updateErr.message };
+  if (readErr) return { data: null, error: readErr.message };
 
   revalidatePath(`/van-stock/${args.vehicleId}`);
   return { data: updated as VanStock, error: null };
