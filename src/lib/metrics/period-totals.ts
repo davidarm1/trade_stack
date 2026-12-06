@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   inOutstandingBucket,
   isPastDueJob,
+  isActiveWorkStatus,
   inOverdueBucket,
   inTodoBucket,
   jobAmount,
@@ -247,10 +248,7 @@ export function computePeriodMetrics({
   const { year: todayYear, month: todayMonth, day: todayDay } = londonPartsOf(now);
   const todayKey = `${todayYear}-${pad2(todayMonth)}-${pad2(todayDay)}`;
 
-  const activeStatuses = new Set(["open", "in_progress", "scheduled"]);
-  const workQueue = jobs.filter((j) =>
-    activeStatuses.has(((j.status ?? "") as string).toLowerCase()),
-  );
+  const workQueue = jobs.filter((j) => isActiveWorkStatus(j.status as string | null));
 
   const pastDueItems = jobs.filter((j) => isPastDueJob(j, todayKey));
 

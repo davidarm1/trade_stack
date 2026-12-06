@@ -12,6 +12,7 @@ import {
   daysFromInvoiceSent,
   inOutstandingBucket,
   isPastDueJob,
+  isActiveWorkStatus,
   inOverdueBucket,
   inTodoBucket,
   invoiceDueMs,
@@ -306,12 +307,9 @@ export default async function Page({
 
   const tenantDefaultTermsDays = await getTenantDefaultPaymentTermsDays();
   const payRow = (j: unknown) => j as JobPayFields;
-  const activeWorkStatuses = new Set(["open", "in_progress", "scheduled"]);
-  const workQueue = statusFiltered.filter((j) => {
-    const row = j as { status?: string | null };
-    const status = (row.status ?? "").trim().toLowerCase();
-    return activeWorkStatuses.has(status);
-  });
+  const workQueue = statusFiltered.filter((j) =>
+    isActiveWorkStatus((j as { status?: string | null }).status),
+  );
 
   const todoForTotals = statusFiltered.filter((j) => inTodoBucket(payRow(j), tenantDefaultTermsDays));
   const todoCount = todoForTotals.length;

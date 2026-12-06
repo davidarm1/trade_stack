@@ -27,4 +27,12 @@ describe("isPastDueJob", () => {
     expect(isPastDueJob({ status: "open", date_onsite: "2026-12-05" }, "2026-12-06")).toBe(true);
     expect(isPastDueJob({ status: "completed", date_onsite: "2026-12-05" }, "2026-12-06")).toBe(false);
   });
+  it("invoiced, cancelled and unknown statuses are never past due", () => {
+    const d = "2026-12-05";
+    expect(isPastDueJob({ status: "invoiced", date_onsite: d }, "2026-12-06")).toBe(false);
+    expect(isPastDueJob({ status: "cancelled", date_onsite: d }, "2026-12-06")).toBe(false);
+    expect(isPastDueJob({ status: null, date_onsite: d }, "2026-12-06")).toBe(false);
+    expect(isPastDueJob({ status: "in_progress", date_onsite: d }, "2026-12-06")).toBe(true);
+    expect(isPastDueJob({ status: "scheduled", date_onsite: d }, "2026-12-06")).toBe(true);
+  });
 });

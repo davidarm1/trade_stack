@@ -72,13 +72,23 @@ function classifyBillingBucket(
   return Date.now() > dueMs ? "overdue" : "outstanding";
 }
 
-/** Past due: not completed/cancelled and date_onsite strictly before today. */
+/** Statuses that count as active (unfinished) work. */
+export const ACTIVE_WORK_STATUSES: ReadonlySet<string> = new Set([
+  "open",
+  "in_progress",
+  "scheduled",
+]);
+
+export function isActiveWorkStatus(status: string | null | undefined): boolean {
+  return ACTIVE_WORK_STATUSES.has(String(status ?? "").trim().toLowerCase());
+}
+
+/** Past due: active work status only, and date_onsite strictly before today. */
 export function isPastDueJob(
   j: { status?: string | null; date_onsite?: string | null },
   todayKey: string,
 ): boolean {
-  const status = (j.status ?? "").toLowerCase();
-  if (status === "completed" || status === "cancelled") return false;
+  if (!isActiveWorkStatus(j.status)) return false;
   const raw = String(j.date_onsite ?? "").split("T")[0] ?? "";
   if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return false;
   return raw < todayKey;
