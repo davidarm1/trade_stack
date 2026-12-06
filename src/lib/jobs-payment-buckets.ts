@@ -51,12 +51,15 @@ function classifyBillingBucket(
 ): BillingBucket {
   if (isPaid(j)) return null;
   const payment = (j.payment_status ?? "").toLowerCase();
-  if (payment === "overdue") return "overdue";
-
   const sentAtRaw = String(j.invoice_sent_at ?? "").trim();
   if (!sentAtRaw) {
+    // An invoice that was never sent can never be Awaiting Payment. Only an
+    // explicit 'overdue' payment_status or a completed job (to-invoice queue)
+    // is classified; everything else (e.g. a new job) is null.
+    if (payment === "overdue") return "overdue";
     return (j.status ?? "").toLowerCase() === "completed" ? "todo" : null;
   }
+  if (payment === "overdue") return "overdue";
 
   const sentAtMs = Date.parse(sentAtRaw);
   if (!Number.isFinite(sentAtMs)) return "outstanding";
@@ -67,6 +70,18 @@ function classifyBillingBucket(
 
   const dueMs = invoiceDueMsFromSentAt(sentAtMs, terms);
   return Date.now() > dueMs ? "overdue" : "outstanding";
+}
+
+/** Past due: not completed/cancelled and date_onsite strictly before today. */
+export function isPastDueJob(
+  j: { status?: string | null; date_onsite?: string | null },
+  todayKey: string,
+): boolean {
+  const status = (j.status ?? "").toLowerCase();
+  if (status === "completed" || status === "cancelled") return false;
+  const raw = String(j.date_onsite ?? "").split("T")[0] ?? "";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return false;
+  return raw < todayKey;
 }
 
 export function inOutstandingBucket(

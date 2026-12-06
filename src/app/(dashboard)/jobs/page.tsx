@@ -11,6 +11,7 @@ import {
   calendarDaysToInvoiceDue,
   daysFromInvoiceSent,
   inOutstandingBucket,
+  isPastDueJob,
   inOverdueBucket,
   inTodoBucket,
   invoiceDueMs,
@@ -349,14 +350,9 @@ export default async function Page({
       String((j as { date_onsite?: string | null }).date_onsite ?? "").split("T")[0] ?? "";
     return /^\d{4}-\d{2}-\d{2}$/.test(raw) && raw > weekEndKey;
   });
-  const pastDueStatuses = new Set(["completed", "cancelled"]);
-  const pastDueJobsList = statusFiltered.filter((j) => {
-    const row = j as { status?: string | null; date_onsite?: string | null };
-    if (pastDueStatuses.has(((row.status ?? "") as string).toLowerCase())) return false;
-    const raw = String(row.date_onsite ?? "").split("T")[0] ?? "";
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return false;
-    return raw < todayKey;
-  });
+  const pastDueJobsList = statusFiltered.filter((j) =>
+    isPastDueJob(j as { status?: string | null; date_onsite?: string | null }, todayKey),
+  );
   const pastDueCount = pastDueJobsList.length;
   const pastDueValue = formatCurrency(
     sumJobAmounts(pastDueJobsList as JobPayFields[]),

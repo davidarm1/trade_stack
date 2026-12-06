@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   inOutstandingBucket,
+  isPastDueJob,
   inOverdueBucket,
   inTodoBucket,
   jobAmount,
@@ -251,13 +252,7 @@ export function computePeriodMetrics({
     activeStatuses.has(((j.status ?? "") as string).toLowerCase()),
   );
 
-  const pastDueStatuses = new Set(["completed", "cancelled"]);
-  const pastDueItems = jobs.filter((j) => {
-    if (pastDueStatuses.has(((j.status ?? "") as string).toLowerCase())) return false;
-    const raw = String(j.date_onsite ?? "").split("T")[0] ?? "";
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return false;
-    return raw < todayKey;
-  });
+  const pastDueItems = jobs.filter((j) => isPastDueJob(j, todayKey));
 
   // Undated jobs are excluded from time-based buckets
   const weekJobs = workQueue.filter((j) =>
