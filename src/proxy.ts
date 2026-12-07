@@ -23,7 +23,13 @@ const PROTECTED_PREFIXES = [
   "/settings",
 ];
 
+// Public pages that live under a protected prefix (store/legal requirement).
+const PUBLIC_PATHS = ["/account/delete"];
+
 function isProtectedPath(pathname: string): boolean {
+  if (PUBLIC_PATHS.some((p) => pathname === p || pathname === `${p}/`)) {
+    return false;
+  }
   return PROTECTED_PREFIXES.some(
     (p) => pathname === p || pathname.startsWith(`${p}/`),
   );

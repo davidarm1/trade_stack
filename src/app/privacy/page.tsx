@@ -95,20 +95,26 @@ export default function Privacy() {
 
         <h2 className="text-lg font-semibold text-slate-900">Data retention</h2>
         <p className="text-sm text-slate-600">
-          Your data is kept for as long as your account or company exists. Once it is
-          deleted, nothing is retained. Data is never sold or shared for marketing.
+          Your data is kept for as long as your account exists. When an account is
+          deleted, live data is removed within 30 days, and copies held in backups expire
+          within the Supabase backup window. Data is never sold or shared for marketing.
+        </p>
+        <p className="text-sm text-slate-600">
+          <strong>Important for UK businesses:</strong> UK law requires businesses to keep
+          invoice records for 6 years. Trade Stack does not keep them for you after
+          deletion, so companies should export their invoices (PDFs) before deleting an
+          account.
         </p>
 
         <h2 className="text-lg font-semibold text-slate-900">Deleting your data</h2>
         <p className="text-sm text-slate-600">
           You can delete jobs, photos and other records yourself from within the app.
-          There is no in-app delete-account button, so to have your whole account and all
-          its data deleted, email{" "}
-          <Link href="mailto:support@tradestackcloud.co.uk" className="text-sm text-blue-700 underline underline-offset-4">
-            support@tradestackcloud.co.uk
-          </Link>{" "}
-          from the email address registered on the account. Requests are handled
-          manually by the operator.
+          There is no in-app delete-account button. To have your whole account and its
+          data deleted, follow the steps on our{" "}
+          <Link href="/account/delete" className="text-sm text-blue-700 underline underline-offset-4">
+            account and data deletion page
+          </Link>
+          . Requests are handled manually by the operator.
         </p>
 
         <h2 className="text-lg font-semibold text-slate-900">Contact</h2>
