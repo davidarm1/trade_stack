@@ -1,7 +1,7 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
-import { getTenantContext } from "@/lib/tenant";
+import { FIELD_ROLES, getTenantContext, requireTenantRole } from "@/lib/tenant";
 import { revalidatePath } from "next/cache";
 import type { StockItem, StockMovement } from "@/types/database";
 
@@ -75,7 +75,7 @@ export async function getJobStockMovements(jobId: string) {
 }
 
 export async function createStockItem(data: StockItemInsert) {
-  const ctx = await getTenantContext();
+  const ctx = await requireTenantRole();
   if (!ctx.success) return { data: null, error: ctx.error };
   const supabase = await createClient();
 
@@ -91,7 +91,7 @@ export async function createStockItem(data: StockItemInsert) {
 }
 
 export async function updateStockItem(id: string, data: StockItemInsert) {
-  const ctx = await getTenantContext();
+  const ctx = await requireTenantRole();
   if (!ctx.success) return { data: null, error: ctx.error };
   const supabase = await createClient();
 
@@ -122,7 +122,7 @@ async function moveStock(args: {
   vehicleId?: string | null;
   notes?: string | null;
 }) {
-  const ctx = await getTenantContext();
+  const ctx = await requireTenantRole(FIELD_ROLES);
   if (!ctx.success) return { data: null, error: ctx.error };
   if (args.quantity <= 0) {
     return { data: null, error: "Quantity must be greater than zero." };

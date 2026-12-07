@@ -27,7 +27,7 @@ export default async function DashboardLayout({
 
   const { data: membership } = await supabase
     .from("memberships")
-    .select("company_id")
+    .select("company_id, role")
     .eq("user_id", user.id)
     .eq("status", "active")
     // Support sessions expire: ignore a membership whose expires_at has passed.
@@ -75,7 +75,20 @@ export default async function DashboardLayout({
   brandingShowLogo = resolved.showLogo;
   brandingShowCompanyName = resolved.showName;
 
-  const userRole = (profile?.role as UserRole | null) ?? null;
+  const userRole =
+    ((membership?.role as UserRole | null) ?? (profile?.role as UserRole | null)) ?? null;
+
+  // Engineers work in the mobile app only; no web office access.
+  if (userRole === "engineer") {
+    return (
+      <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center gap-3 p-6 text-center">
+        <h1 className="text-xl font-semibold">Use the Trade Stack mobile app</h1>
+        <p className="text-sm text-gray-600">
+          Engineer accounts work in the mobile app. Ask your office or owner if you need web access.
+        </p>
+      </main>
+    );
+  }
 
   // Soft nudge only — not a hard gate. A real block-until-accepted flow
   // belongs in src/middleware.ts alongside the existing auth/session

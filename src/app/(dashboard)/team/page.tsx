@@ -1,3 +1,5 @@
+import { redirect } from "next/navigation";
+import { getCurrentUserRole as getRoleForOwnerGate } from "@/lib/tenant";
 import { getTeamMembers } from "@/actions/team";
 import { TEAM_ROLE_HELP } from "@/lib/nav-access";
 import { createServiceRoleClient } from "@/lib/supabase/admin";
@@ -69,6 +71,8 @@ async function loadTeamRows() {
 }
 
 export default async function TeamPage() {
+  // Owner only (bank details, company settings, wages, staff & roles).
+  if ((await getRoleForOwnerGate()) !== "owner") redirect("/dashboard");
   const loaded = await loadTeamRows();
 
   if ("error" in loaded) {

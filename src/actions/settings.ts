@@ -1,7 +1,7 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
-import { getTenantContext } from "@/lib/tenant";
+import { getTenantContext, OWNER_ROLES, requireTenantRole } from "@/lib/tenant";
 import { revalidatePath } from "next/cache";
 import type { Tenant } from "@/types/database";
 import { getLabourLabel } from "@/lib/labour-label";
@@ -41,7 +41,7 @@ export async function getSettings() {
 }
 
 export async function updateSettings(data: TenantUpdate) {
-  const ctx = await getTenantContext();
+  const ctx = await requireTenantRole(OWNER_ROLES);
   if (!ctx.success) return { data: null, error: ctx.error };
   const supabase = await createClient();
 
@@ -84,7 +84,7 @@ export async function getSettingValue(fieldKey: string) {
 }
 
 export async function upsertSettingValue(fieldKey: string, fieldValue: string | null) {
-  const ctx = await getTenantContext();
+  const ctx = await requireTenantRole(OWNER_ROLES);
   if (!ctx.success) return { data: null, error: ctx.error };
   const supabase = await createClient();
 
@@ -164,7 +164,7 @@ function logoExtFromMime(mime: string): string {
 }
 
 export async function uploadTenantLogo(formData: FormData) {
-  const ctx = await getTenantContext();
+  const ctx = await requireTenantRole(OWNER_ROLES);
   if (!ctx.success) return { data: null, error: ctx.error };
 
   const raw = formData.get("file");
@@ -246,7 +246,7 @@ export async function uploadTenantLogo(formData: FormData) {
 }
 
 export async function removeTenantLogo() {
-  const ctx = await getTenantContext();
+  const ctx = await requireTenantRole(OWNER_ROLES);
   if (!ctx.success) return { data: null, error: ctx.error };
   const supabase = await createClient();
   const folder = ctx.tenantId;

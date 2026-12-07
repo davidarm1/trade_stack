@@ -1,3 +1,5 @@
+import { redirect } from "next/navigation";
+import { getCurrentUserRole as getRoleForOwnerGate } from "@/lib/tenant";
 import { getPaymentAccountStatus, refreshStripeAccount } from "@/actions/payments";
 import { getSettings } from "@/actions/settings";
 import { SettingsForm } from "./settings-form";
@@ -9,6 +11,8 @@ export default async function SettingsPage({
 }: {
   searchParams: Promise<{ stripe?: string }>;
 }) {
+  // Owner only (bank details, company settings, wages, staff & roles).
+  if ((await getRoleForOwnerGate()) !== "owner") redirect("/dashboard");
   const { stripe } = await searchParams;
   // Coming back from Stripe onboarding: pull the new account status first.
   if (stripe === "return" || stripe === "refresh") await refreshStripeAccount();

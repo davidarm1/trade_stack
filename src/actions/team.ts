@@ -232,8 +232,8 @@ async function requireTeamManagerAccess(): Promise<{
     return { ok: false, error: "Your access to this company is not currently active." };
   }
   const role = membership.role as UserRole;
-  if (role !== "owner" && role !== "office") {
-    return { ok: false, error: "Only owners and office staff can manage team access." };
+  if (role !== "owner") {
+    return { ok: false, error: "Only owners can manage staff and roles." };
   }
 
   return {

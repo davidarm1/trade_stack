@@ -1,7 +1,7 @@
 "use server";
 
 import { createClient as createSupabaseServerClient } from "@/lib/supabase/server";
-import { getTenantContext } from "@/lib/tenant";
+import { getTenantContext, requireTenantRole } from "@/lib/tenant";
 import { revalidatePath } from "next/cache";
 import type { Client } from "@/types/database";
 
@@ -10,7 +10,7 @@ type ClientInsert = Partial<
 >;
 
 export async function createClient(data: ClientInsert) {
-  const ctx = await getTenantContext();
+  const ctx = await requireTenantRole();
   if (!ctx.success) return { data: null, error: ctx.error };
   const supabase = await createSupabaseServerClient();
 
@@ -71,7 +71,7 @@ export async function searchClients(query: string) {
 }
 
 export async function updateClient(id: string, data: ClientInsert) {
-  const ctx = await getTenantContext();
+  const ctx = await requireTenantRole();
   if (!ctx.success) return { data: null, error: ctx.error };
   const supabase = await createSupabaseServerClient();
 

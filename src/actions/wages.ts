@@ -1,19 +1,17 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
-import { getTenantContext, getCurrentUserRole } from "@/lib/tenant";
+import { getTenantContext, OWNER_ROLES, requireTenantRole } from "@/lib/tenant";
 import { revalidatePath } from "next/cache";
 import { postcodeDistanceMiles } from "@/lib/postcode-distance";
 import { resolveTravelDistanceSettings } from "@/lib/travel-distance-settings";
 
 async function requireWageManagerContext(action = "apply travel pay") {
-  const ctx = await getTenantContext();
-  if (!ctx.success) return ctx;
-  const role = await getCurrentUserRole();
-  if (role !== "owner" && role !== "office") {
+  const ctx = await requireTenantRole(OWNER_ROLES);
+  if (!ctx.success) {
     return {
       success: false as const,
-      error: `Only owners and office staff can ${action}.`,
+      error: `Only owners can ${action}.`,
     };
   }
   return ctx;

@@ -1,7 +1,7 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
-import { getTenantContext } from "@/lib/tenant";
+import { FIELD_ROLES, getTenantContext, requireTenantRole } from "@/lib/tenant";
 import { revalidatePath } from "next/cache";
 import type { StockItem, VanStock } from "@/types/database";
 
@@ -33,7 +33,7 @@ export async function allocateStockToVan(args: {
   stockItemId: string;
   quantity: number;
 }) {
-  const ctx = await getTenantContext();
+  const ctx = await requireTenantRole(FIELD_ROLES);
   if (!ctx.success) return { data: null, error: ctx.error };
   if (args.quantity <= 0) {
     return { data: null, error: "Quantity must be greater than zero." };
@@ -77,7 +77,7 @@ export async function useStockOnVanStock(args: {
   quantity: number;
   jobId: string;
 }) {
-  const ctx = await getTenantContext();
+  const ctx = await requireTenantRole(FIELD_ROLES);
   if (!ctx.success) return { data: null, error: ctx.error };
   if (args.quantity <= 0) {
     return { data: null, error: "Quantity must be greater than zero." };
@@ -115,7 +115,7 @@ export async function recordVanStockCheck(args: {
   vanStockId: string;
   countedQuantity: number;
 }) {
-  const ctx = await getTenantContext();
+  const ctx = await requireTenantRole(FIELD_ROLES);
   if (!ctx.success) return { data: null, error: ctx.error };
   if (args.countedQuantity < 0) {
     return { data: null, error: "Quantity cannot be negative." };

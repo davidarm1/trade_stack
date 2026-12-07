@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import {
   getSessionTenantOrError,
+  rejectUnlessRole,
   rejectForeignTenantId,
 } from "@/lib/api-auth";
 import { uploadToB2 } from "@/lib/b2";
@@ -22,6 +23,10 @@ export async function POST(
   try {
     const session = await getSessionTenantOrError();
     if (!session.ok) return session.response;
+    {
+      const denied = rejectUnlessRole(session.role, ["owner", "office", "engineer"]);
+      if (denied) return denied;
+    }
 
     const { jobId } = await context.params;
     let body: { tenantId?: string; jobId?: string; signatureDataUrl?: string };

@@ -4,7 +4,7 @@ import { normalizeTimeOnsite } from "@/lib/time-onsite";
 import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { jobMatchesSearch } from "@/lib/job-number";
-import { getTenantContext } from "@/lib/tenant";
+import { getTenantContext, OWNER_ROLES, requireTenantRole } from "@/lib/tenant";
 import { revalidatePath } from "next/cache";
 import { uploadToB2, publicUrlForB2Key, getSignedDownloadUrl } from "@/lib/b2";
 import {
@@ -132,7 +132,7 @@ async function resolveLegacyAssignedEngineerUserId(
 }
 
 export async function createJob(data: JobInsert) {
-  const ctx = await getTenantContext();
+  const ctx = await requireTenantRole();
   if (!ctx.success) return { data: null, error: ctx.error };
   const supabase = await createClient();
 
@@ -203,7 +203,7 @@ export async function createJob(data: JobInsert) {
 }
 
 export async function updateJob(id: string, data: JobInsert) {
-  const ctx = await getTenantContext();
+  const ctx = await requireTenantRole();
   if (!ctx.success) return { data: null, error: ctx.error };
   const supabase = await createClient();
 
@@ -359,7 +359,7 @@ export async function updateJobInvoiceDetails(
     | "vat_rate"
   >,
 ) {
-  const ctx = await getTenantContext();
+  const ctx = await requireTenantRole();
   if (!ctx.success) return { data: null, error: ctx.error };
   const supabase = await createClient();
 
@@ -401,7 +401,7 @@ export async function replaceJobInvoiceMaterials(
   id: string,
   items: InvoiceMaterialInput[],
 ) {
-  const ctx = await getTenantContext();
+  const ctx = await requireTenantRole();
   if (!ctx.success) return { data: null, error: ctx.error };
   const supabase = await createClient();
 
@@ -471,7 +471,7 @@ export async function replaceJobInvoiceMaterials(
  * or stale UI state can't create duplicates.
  */
 export async function appendJobInvoiceMaterials(id: string, descriptions: string[]) {
-  const ctx = await getTenantContext();
+  const ctx = await requireTenantRole();
   if (!ctx.success) return { data: null, error: ctx.error };
   const supabase = await createClient();
 
@@ -543,7 +543,7 @@ export async function updateJobCompletionDetails(
     recommendations?: string | null;
   },
 ) {
-  const ctx = await getTenantContext();
+  const ctx = await requireTenantRole();
   if (!ctx.success) return { data: null, error: ctx.error };
   const supabase = await createClient();
 
@@ -662,7 +662,7 @@ export async function sendJobInvoice(
   versionReason: string | null,
   recipientEmails: string,
 ): Promise<{ data: { version_no: number; public_url: string } | null; error: string | null }> {
-  const ctx = await getTenantContext();
+  const ctx = await requireTenantRole();
   if (!ctx.success) return { data: null, error: ctx.error };
   const supabase = await createClient();
 
@@ -701,7 +701,7 @@ export async function scheduleJobInvoice(
   recipientEmails: string,
   versionReason: string | null,
 ): Promise<{ data: { scheduled_for: string } | null; error: string | null }> {
-  const ctx = await getTenantContext();
+  const ctx = await requireTenantRole();
   if (!ctx.success) return { data: null, error: ctx.error };
   const supabase = await createClient();
 
@@ -751,7 +751,7 @@ export async function scheduleJobInvoice(
 }
 
 export async function cancelScheduledJobInvoice(jobId: string) {
-  const ctx = await getTenantContext();
+  const ctx = await requireTenantRole();
   if (!ctx.success) return { data: null, error: ctx.error };
   const supabase = await createClient();
 
@@ -778,7 +778,7 @@ export async function sendJobSheetEmail(
   jobId: string,
   recipientEmails: string,
 ): Promise<{ data: { sent: true } | null; error: string | null }> {
-  const ctx = await getTenantContext();
+  const ctx = await requireTenantRole();
   if (!ctx.success) return { data: null, error: ctx.error };
   const supabase = await createClient();
   const recipientsRaw = String(recipientEmails ?? "").trim();
@@ -933,7 +933,7 @@ export async function sendJobSheetEmail(
 }
 
 export async function deleteJob(id: string) {
-  const ctx = await getTenantContext();
+  const ctx = await requireTenantRole(OWNER_ROLES);
   if (!ctx.success) return { data: null, error: ctx.error };
   const supabase = await createClient();
 
@@ -958,7 +958,7 @@ export async function deleteJob(id: string) {
  * engineer assignment, and every workflow/completion timestamp.
  */
 export async function duplicateJob(id: string) {
-  const ctx = await getTenantContext();
+  const ctx = await requireTenantRole();
   if (!ctx.success) return { data: null, error: ctx.error };
   const supabase = await createClient();
 
@@ -1290,7 +1290,7 @@ export async function rescheduleJob(
   if (!/^\d{4}-\d{2}-\d{2}$/.test(newDate)) {
     return { error: "Invalid date format — expected YYYY-MM-DD" };
   }
-  const ctx = await getTenantContext();
+  const ctx = await requireTenantRole();
   if (!ctx.success) return { error: ctx.error };
   const supabase = await createClient();
 

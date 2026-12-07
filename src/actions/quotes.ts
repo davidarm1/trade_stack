@@ -3,7 +3,7 @@
 import { createClient as createClientRecord } from "@/actions/clients";
 import { createClient } from "@/lib/supabase/server";
 import { allocateNextJobNumber } from "@/actions/jobs";
-import { getTenantContext } from "@/lib/tenant";
+import { getTenantContext, requireTenantRole } from "@/lib/tenant";
 import { revalidatePath } from "next/cache";
 import type { Quote } from "@/types/database";
 
@@ -12,7 +12,7 @@ type QuoteInsert = Partial<
 >;
 
 export async function createQuote(data: QuoteInsert) {
-  const ctx = await getTenantContext();
+  const ctx = await requireTenantRole();
   if (!ctx.success) return { data: null, error: ctx.error };
   const supabase = await createClient();
 
@@ -46,7 +46,7 @@ export async function createQuote(data: QuoteInsert) {
 }
 
 export async function convertQuoteToJob(quoteId: string) {
-  const ctx = await getTenantContext();
+  const ctx = await requireTenantRole();
   if (!ctx.success) return { data: null, error: ctx.error };
   const supabase = await createClient();
 
@@ -184,7 +184,7 @@ export async function getQuote(quoteId: string) {
 }
 
 export async function updateQuote(quoteId: string, data: QuoteInsert) {
-  const ctx = await getTenantContext();
+  const ctx = await requireTenantRole();
   if (!ctx.success) return { error: ctx.error };
   const supabase = await createClient();
 
@@ -204,7 +204,7 @@ export async function updateQuote(quoteId: string, data: QuoteInsert) {
 }
 
 export async function softDeleteQuote(quoteId: string) {
-  const ctx = await getTenantContext();
+  const ctx = await requireTenantRole();
   if (!ctx.success) return { error: ctx.error };
   const supabase = await createClient();
 

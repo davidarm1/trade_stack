@@ -1,3 +1,5 @@
+import { redirect } from "next/navigation";
+import { getCurrentUserRole as getRoleForOwnerGate } from "@/lib/tenant";
 import { Suspense } from "react";
 import { getWages } from "@/actions/wages";
 import { getTeamMembersWithMembershipIds } from "@/actions/team";
@@ -10,6 +12,8 @@ export default async function WagesPage({
 }: {
   searchParams: Promise<{ [key: string]: string | undefined }>;
 }) {
+  // Owner only (bank details, company settings, wages, staff & roles).
+  if ((await getRoleForOwnerGate()) !== "owner") redirect("/dashboard");
   const params = await searchParams;
   const currencyCode = await getTenantCurrencyCode();
   // wages rows are keyed by membership_id, not user id — options must be

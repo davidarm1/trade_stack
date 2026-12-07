@@ -1,7 +1,7 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
-import { getTenantContext } from "@/lib/tenant";
+import { FIELD_ROLES, getTenantContext, requireTenantRole } from "@/lib/tenant";
 import { revalidatePath } from "next/cache";
 import type { Receipt } from "@/types/database";
 
@@ -31,7 +31,7 @@ function dateOnlyUtc(value: string | null | undefined): number | null {
 }
 
 export async function createReceipt(data: ReceiptInsert) {
-  const ctx = await getTenantContext();
+  const ctx = await requireTenantRole(FIELD_ROLES);
   if (!ctx.success) return { data: null, error: ctx.error };
   const supabase = await createClient();
 
@@ -52,7 +52,7 @@ export async function createReceipt(data: ReceiptInsert) {
 }
 
 export async function updateReceipt(id: string, data: ReceiptInsert) {
-  const ctx = await getTenantContext();
+  const ctx = await requireTenantRole(FIELD_ROLES);
   if (!ctx.success) return { data: null, error: ctx.error };
   const supabase = await createClient();
 
