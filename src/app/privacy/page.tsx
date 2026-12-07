@@ -9,6 +9,16 @@ export default function Privacy() {
           Trade Stack — last updated 7 December 2026
         </p>
 
+        <h2 className="text-lg font-semibold text-slate-900">Who runs Trade Stack</h2>
+        <p className="text-sm text-slate-600">
+          Trade Stack is operated by David Armstrong, a sole trader trading as Trade
+          Stack. Contact:{" "}
+          <Link href="mailto:support@tradestackcloud.co.uk" className="text-sm text-blue-700 underline underline-offset-4">
+            support@tradestackcloud.co.uk
+          </Link>
+          .
+        </p>
+
         <p className="text-sm text-slate-600">
           Trade Stack is a private, subscription-based tool for trade and construction
           companies: it stores your jobs, invoices, stock and staff records. This policy
@@ -66,17 +76,39 @@ export default function Privacy() {
 
         <h2 className="text-lg font-semibold text-slate-900">Where your data lives and how it is shared</h2>
         <p className="text-sm text-slate-600">
-          Your data is stored in our own Supabase project and served only to members of
-          your company who have the relevant role. Photos and files are served over
-          authenticated, signed download links. Data is never shared with third parties
-          and is not used for marketing, personalisation, or analytics. Invoice emails
-          are sent from our server to the recipients you choose.
+          Your data is served only to members of your company who have the relevant
+          role. Photos and files are served over authenticated, signed download links. We
+          do not sell your data and do not share it for marketing, personalisation, or
+          analytics. The only third parties that receive data are the processors below,
+          which handle it solely to run the service.
+        </p>
+
+        <h2 className="text-lg font-semibold text-slate-900">Processors (third-party services)</h2>
+        <ul className="text-sm text-slate-700">
+          <li><strong>Supabase</strong> — database, storage and login authentication for all app data.</li>
+          <li><strong>Backblaze B2</strong> — file storage for receipt photos, job photos and invoice PDFs.</li>
+          <li><strong>OpenAI</strong> — receipt photos are sent to OpenAI for text recognition (OCR) when you scan a receipt.</li>
+          <li><strong>Resend</strong> — delivers email we send on your behalf: password-reset links and invoice emails.</li>
+          <li><strong>Stripe</strong> — payment processing when an invoice pay-link is used.</li>
+          <li><strong>Railway</strong> — hosts the application server itself.</li>
+        </ul>
+
+        <h2 className="text-lg font-semibold text-slate-900">Data retention</h2>
+        <p className="text-sm text-slate-600">
+          Your data is kept for as long as your account or company exists. Once it is
+          deleted, nothing is retained. Data is never sold or shared for marketing.
         </p>
 
         <h2 className="text-lg font-semibold text-slate-900">Deleting your data</h2>
         <p className="text-sm text-slate-600">
-          You can delete jobs, photos, and records from within the app, and you can ask
-          us to delete your account and its data entirely.
+          You can delete jobs, photos and other records yourself from within the app.
+          There is no in-app delete-account button, so to have your whole account and all
+          its data deleted, email{" "}
+          <Link href="mailto:support@tradestackcloud.co.uk" className="text-sm text-blue-700 underline underline-offset-4">
+            support@tradestackcloud.co.uk
+          </Link>{" "}
+          from the email address registered on the account. Requests are handled
+          manually by the operator.
         </p>
 
         <h2 className="text-lg font-semibold text-slate-900">Contact</h2>
