@@ -54,7 +54,14 @@ async function recordPaidSession(admin: Admin, connectedAccountId: string, sessi
   const alreadyPaid =
     Boolean(job.invoice_paid_at) || String(job.payment_status ?? "").toLowerCase() === "paid";
   const owed = toMinorUnits(job.total_inc_vat, currency);
-  if (!alreadyPaid && owed != null && amountMinor >= owed) {
+  const { data: payments, error: sumErr } = await admin
+    .from("job_payments")
+    .select("amount_minor")
+    .eq("job_id", job.id)
+    .eq("tenant_id", job.tenant_id);
+  if (sumErr) throw new Error(sumErr.message);
+  const paidMinor = (payments ?? []).reduce((s, p) => s + Number(p.amount_minor), 0);
+  if (!alreadyPaid && owed != null && paidMinor >= owed) {
     const now = new Date().toISOString();
     const { error } = await admin
       .from("jobs")

@@ -14,6 +14,24 @@ export async function createClient(data: ClientInsert) {
   if (!ctx.success) return { data: null, error: ctx.error };
   const supabase = await createSupabaseServerClient();
 
+  const name = String(data.company_name ?? "").trim();
+  if (name) {
+    const { data: same, error: sameErr } = await supabase
+      .from("clients")
+      .select("id")
+      .eq("tenant_id", ctx.tenantId)
+      .is("deleted_at", null)
+      .ilike("company_name", name.replace(/[\\%_]/g, "\\$&"))
+      .limit(1);
+    if (sameErr) return { data: null, error: sameErr.message };
+    if (same?.length) {
+      return {
+        data: null,
+        error: `A client called "${name}" already exists. Pick it from the list, or add something to the name to tell them apart.`,
+      };
+    }
+  }
+
   const { data: row, error } = await supabase
     .from("clients")
     .insert({ ...data, tenant_id: ctx.tenantId })

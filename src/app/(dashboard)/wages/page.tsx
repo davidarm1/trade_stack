@@ -6,6 +6,7 @@ import { getTeamMembersWithMembershipIds } from "@/actions/team";
 import { getTenantCurrencyCode } from "@/lib/tenant-currency";
 import { WagesFilters } from "./wages-filters";
 import { WageRow } from "./wage-row";
+import { NewWage } from "./new-wage";
 
 export default async function WagesPage({
   searchParams,
@@ -49,6 +50,8 @@ export default async function WagesPage({
       >
         <WagesFilters userOptions={userOptions} />
       </Suspense>
+
+      <NewWage people={userOptions} />
 
       <div className="mt-4 overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm">
         <table className="min-w-full divide-y divide-slate-200 text-sm">

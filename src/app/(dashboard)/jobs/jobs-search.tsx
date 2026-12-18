@@ -8,10 +8,12 @@ export function JobsSearch() {
   const searchParams = useSearchParams();
   const urlQ = searchParams.get("q") ?? "";
   const [value, setValue] = useState(urlQ);
-
-  useEffect(() => {
+  // Follow the URL when it changes underneath us (back/forward, clear filters).
+  const [prevUrlQ, setPrevUrlQ] = useState(urlQ);
+  if (urlQ !== prevUrlQ) {
+    setPrevUrlQ(urlQ);
     setValue(urlQ);
-  }, [urlQ]);
+  }
 
   function runSearch() {
     const next = value.trim();

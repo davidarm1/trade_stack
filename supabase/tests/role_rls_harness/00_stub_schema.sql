@@ -3,10 +3,10 @@ create schema auth;
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.sub', true),'')::uuid $$;
 grant usage on schema auth, public to authenticated, service_role;
 create table tenants(id uuid primary key, bank_name text, updated_at timestamptz);
--- production rejects 'office' today: users.role is an enum and memberships.role has a CHECK
-create type user_role as enum ('owner','engineer','viewer');
+-- production facts (confirmed 2026-12-07): users.role is enum user_role incl. office; memberships.role is plain text
+create type user_role as enum ('owner','office','engineer','viewer');
 create table users(id uuid primary key, tenant_id uuid, role user_role, account_type text default 'employee', name text);
-create table memberships(id uuid primary key default gen_random_uuid(), user_id uuid, company_id uuid, role text constraint memberships_role_check check (role in ('owner','engineer','viewer')), status text default 'active', expires_at timestamptz, created_at timestamptz default now(), updated_at timestamptz default now());
+create table memberships(id uuid primary key default gen_random_uuid(), user_id uuid, company_id uuid, role text, status text default 'active', expires_at timestamptz, created_at timestamptz default now(), updated_at timestamptz default now());
 create table jobs(id uuid primary key default gen_random_uuid(), tenant_id uuid, title text, deleted_at timestamptz, assigned_engineer_id uuid, assigned_engineer_membership_id uuid, created_by_id uuid, created_by_membership_id uuid, approved_by_id uuid, approved_by_membership_id uuid, received_from_engineer_at timestamptz, signature_url text, signed_at timestamptz, jobsheet_url text, invoice_paid_at timestamptz, updated_at timestamptz);
 create table job_completions(id uuid primary key default gen_random_uuid(), tenant_id uuid, job_id uuid, engineer_id uuid, engineer_membership_id uuid, work_carried_out text);
 create table job_images(id uuid primary key default gen_random_uuid(), tenant_id uuid, job_id uuid, uploaded_by_id uuid, uploaded_by_membership_id uuid);
@@ -38,11 +38,12 @@ alter table jobs enable row level security; create policy jobs_update_same_tenan
 create policy jobs_select_same_tenant on jobs for select to authenticated using (true);
 alter table tenants enable row level security; create policy tenants_select_own on tenants for select to authenticated using (true);
 create policy tenants_update_own on tenants for update to authenticated using (true);
+alter table memberships enable row level security; create policy memberships_select_own_or_same_tenant on memberships for select to authenticated using (true);
 alter table users enable row level security; create policy users_select on users for select to authenticated using (true); create policy users_update_same_tenant on users for update to authenticated using (true);
 -- Stand-in for the trigger that already exists in production on public.users
 -- (blocks role/tenant/is_active changes except by owners). The real migration
 -- does NOT create it; this only lets the harness exercise the same behaviour.
-create function public.trg_prevent_user_privilege_change_fn() returns trigger language plpgsql as $$
+create function public.prevent_user_privilege_change() returns trigger language plpgsql as $$
 begin
   if auth.uid() is not null and (new.role is distinct from old.role or new.tenant_id is distinct from old.tenant_id)
      and public.current_user_role() is distinct from 'owner' then
@@ -51,4 +52,4 @@ begin
   return new;
 end $$;
 create trigger trg_prevent_user_privilege_change before update on public.users
-  for each row execute function public.trg_prevent_user_privilege_change_fn();
+  for each row execute function public.prevent_user_privilege_change();

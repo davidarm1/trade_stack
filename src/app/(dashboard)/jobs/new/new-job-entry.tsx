@@ -46,7 +46,7 @@ export function NewJobEntry({
               : "rounded-md px-4 py-2 text-sm font-medium text-slate-600 hover:text-slate-900"
           }
         >
-          Enter manually
+          Fill in the form
         </button>
         <button
           type="button"
@@ -61,20 +61,19 @@ export function NewJobEntry({
               : "rounded-md px-4 py-2 text-sm font-medium text-slate-600 hover:text-slate-900"
           }
         >
-          Add with AI
+          Paste a message
         </button>
       </div>
 
       <p className="mt-3 max-w-2xl text-sm text-slate-600">
         {mode === "manual" ? (
           <>
-            Fill in the fields yourself — search or create the client, then add
-            job details.
+            Work through the steps below, top to bottom.
           </>
         ) : (
           <>
-            Paste what the client sent by email or text, then use Parse with AI.
-            Review and edit the form before creating the job.
+            Paste what the client sent by email or text and we’ll fill the form
+            in for you. You can check and change everything before saving.
           </>
         )}
       </p>

@@ -1,5 +1,7 @@
 "use server";
 
+import { fetchAllRows } from "@/lib/fetch-all-rows";
+import { notifyAssigned } from "@/lib/notify";
 import { normalizeTimeOnsite } from "@/lib/time-onsite";
 import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
@@ -198,6 +200,10 @@ export async function createJob(data: JobInsert) {
     jobId: row.id,
   });
 
+  if (row.assigned_engineer_membership_id) {
+    await notifyAssigned(ctx.tenantId, row.assigned_engineer_membership_id, row.id, String(row.title ?? "Untitled job"));
+  }
+
   revalidatePath("/jobs");
   return { data: row, error: null };
 }
@@ -251,6 +257,17 @@ export async function updateJob(id: string, data: JobInsert) {
     (safe as Record<string, unknown>).labour_charge = 0;
   }
 
+  let previousEngineer: string | null = null;
+  if (safe.assigned_engineer_membership_id) {
+    const { data: before } = await supabase
+      .from("jobs")
+      .select("assigned_engineer_membership_id")
+      .eq("id", id)
+      .eq("tenant_id", ctx.tenantId)
+      .maybeSingle();
+    previousEngineer = before?.assigned_engineer_membership_id ?? null;
+  }
+
   const { data: row, error } = await supabase
     .from("jobs")
     .update({ ...safe, updated_at: new Date().toISOString() })
@@ -260,6 +277,18 @@ export async function updateJob(id: string, data: JobInsert) {
     .single();
 
   if (error) return { data: null, error: error.message };
+
+  if (
+    safe.assigned_engineer_membership_id &&
+    safe.assigned_engineer_membership_id !== previousEngineer
+  ) {
+    await notifyAssigned(ctx.tenantId, safe.assigned_engineer_membership_id, row.id, String(row.title ?? "Untitled job"));
+  }
+
+  if ("labour_charge" in safe || "vat_rate" in safe || "remove_vat" in safe) {
+    await recalcAndPersistJobTotals({ supabase, tenantId: ctx.tenantId, jobId: id });
+  }
+
   revalidatePath("/jobs");
   revalidatePath(`/jobs/${id}`);
   return { data: row, error: null };
@@ -913,6 +942,7 @@ export async function sendJobSheetEmail(
 
   try {
     await sendInvoiceEmail({
+      tenantId: ctx.tenantId,
       to: recipients,
       subject,
       html,
@@ -936,6 +966,20 @@ export async function deleteJob(id: string) {
   const ctx = await requireTenantRole(OWNER_ROLES);
   if (!ctx.success) return { data: null, error: ctx.error };
   const supabase = await createClient();
+
+  const { data: existing, error: readErr } = await supabase
+    .from("jobs")
+    .select("invoice_sent_at, invoice_paid_at")
+    .eq("id", id)
+    .eq("tenant_id", ctx.tenantId)
+    .maybeSingle();
+  if (readErr) return { data: null, error: readErr.message };
+  if (existing?.invoice_sent_at || existing?.invoice_paid_at) {
+    return {
+      data: null,
+      error: "This job has been invoiced, so it cannot be deleted. Set its status to Cancelled instead.",
+    };
+  }
 
   const { error } = await supabase
     .from("jobs")
@@ -1072,12 +1116,16 @@ export async function getJobs(options?: { search?: string }) {
   if (!ctx.success) return { data: null, error: ctx.error };
   const supabase = await createClient();
 
-  const { data: jobs, error } = await supabase
-    .from("jobs")
-    .select("*")
-    .eq("tenant_id", ctx.tenantId)
-    .is("deleted_at", null)
-    .order("created_at", { ascending: false });
+  const { data: jobs, error } = await fetchAllRows((from, to) =>
+    supabase
+      .from("jobs")
+      .select("*")
+      .eq("tenant_id", ctx.tenantId)
+      .is("deleted_at", null)
+      .order("created_at", { ascending: false })
+      .order("id")
+      .range(from, to),
+  );
 
   if (error) return { data: null, error: error.message };
 
@@ -1090,18 +1138,17 @@ export async function getJobs(options?: { search?: string }) {
   );
 
   let clientsById: Record<string, { id: string; company_name: string }> = {};
-  if (clientIds.length > 0) {
+  // Batched: hundreds of ids in one request overflow the URL.
+  for (let i = 0; i < clientIds.length; i += 150) {
     const { data: clientRows, error: clientsError } = await supabase
       .from("clients")
       .select("id, company_name")
       .eq("tenant_id", ctx.tenantId)
-      .in("id", clientIds);
+      .in("id", clientIds.slice(i, i + 150));
     if (clientsError) {
       return { data: null, error: clientsError.message };
     }
-    clientsById = Object.fromEntries(
-      (clientRows ?? []).map((c) => [c.id, c]),
-    );
+    for (const c of clientRows ?? []) clientsById[c.id] = c;
   }
 
   const engineerIds = Array.from(

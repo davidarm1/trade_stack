@@ -1,3 +1,4 @@
+import { updateStockItem } from "@/actions/stock";
 import { notFound } from "next/navigation";
 import { getStockItem, getStockMovements } from "@/actions/stock";
 import { getJobs } from "@/actions/jobs";
@@ -23,6 +24,14 @@ export default async function StockItemPage({
     );
   }
   if (!item) return notFound();
+  const itemId = item.id;
+
+  async function saveUnitCost(formData: FormData) {
+    "use server";
+    const raw = String(formData.get("unit_cost") ?? "").trim();
+    const { error } = await updateStockItem(itemId, { unit_cost: raw === "" ? null : Number(raw) });
+    if (error) throw new Error(error);
+  }
 
   const low =
     item.reorder_threshold != null && item.current_qty <= item.reorder_threshold;
@@ -44,6 +53,21 @@ export default async function StockItemPage({
           </span>
         )}
       </div>
+
+      <form action={saveUnitCost} className="mt-4 flex items-end gap-3">
+        <label className="text-sm text-slate-700">
+          Unit cost (used for job margin)
+          <input
+            name="unit_cost"
+            type="number"
+            step="0.01"
+            min="0"
+            defaultValue={(item as { unit_cost?: number | null }).unit_cost ?? ""}
+            className="mt-1 block rounded-md border border-slate-300 px-3 py-2 text-sm"
+          />
+        </label>
+        <button className="rounded-md border border-slate-300 px-3 py-2 text-sm">Save cost</button>
+      </form>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <StockMovementForm

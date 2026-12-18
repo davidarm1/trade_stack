@@ -10,6 +10,7 @@ type EditJobInitial = {
   id: string;
   title: string | null;
   description: string | null;
+  notes: string | null;
   status: string | null;
   assigned_engineer_membership_id: string | null;
   date_onsite: string | null;
@@ -71,6 +72,7 @@ export function EditJobForm({
     const { error: updateErr } = await updateJob(initial.id, {
       title,
       description: asNullableText("description"),
+      notes: asNullableText("notes"),
       status: asNullableText("status"),
       assigned_engineer_membership_id: asNullableText("assigned_engineer_membership_id"),
       date_onsite: asNullableText("date_onsite"),
@@ -141,6 +143,18 @@ export function EditJobForm({
             </option>
           ))}
         </select>
+      </div>
+
+      <div>
+        <label className="block text-sm font-medium text-slate-700">
+          Notes for the engineer (access, hazards, parking)
+        </label>
+        <textarea
+          name="notes"
+          rows={3}
+          defaultValue={initial.notes ?? ""}
+          className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+        />
       </div>
 
       <label className="flex items-start gap-3 rounded-md border border-slate-200 bg-slate-50 px-3 py-3 text-sm text-slate-700">

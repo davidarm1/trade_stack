@@ -17,7 +17,7 @@ export function NewJobAiPanel({ onParsed }: Props) {
     setError(null);
     const text = rawMessage.trim();
     if (text.length < 8) {
-      setError("Paste a bit more detail so the model can infer a job title.");
+      setError("Paste a bit more of the message so a job title can be worked out.");
       return;
     }
     setPending(true);
@@ -52,8 +52,8 @@ export function NewJobAiPanel({ onParsed }: Props) {
         </h2>
         <p className="mt-1 text-sm text-slate-600">
           When a client emails or texts job details, paste the full message
-          here. We will send it to OpenAI and map the reply into the job form
-          (review before saving).
+          here. The details are read automatically and put into the job form
+          for you to check before saving.
         </p>
         <p className="mt-1 text-xs text-slate-500">
           Prices are only guessed where the message doesn&apos;t state one —
@@ -81,11 +81,11 @@ export function NewJobAiPanel({ onParsed }: Props) {
             onClick={() => void handleParse()}
             className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {pending ? "Parsing…" : "Parse with AI"}
+            {pending ? "Reading message…" : "Fill in the form from this message"}
           </button>
           <p className="text-xs text-slate-500">
-            Opens the manual tab with fields filled — always verify before
-            creating the job.
+            Takes you to the form with the fields filled in — always check
+            them before creating the job.
           </p>
         </div>
         {error ? (

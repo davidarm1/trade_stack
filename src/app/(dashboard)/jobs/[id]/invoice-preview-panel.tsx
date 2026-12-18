@@ -228,9 +228,9 @@ export function InvoicePreviewPanel({
     setMsg("Materials saved.");
   }
 
-  async function addWorkAsLineItems() {
+  async function addNotesAsLineItems(source: "work_carried_out" | "parts_used") {
     if (busy) return;
-    const lines = parseWorkLines(jobSheetFields.work_carried_out);
+    const lines = parseWorkLines(jobSheetFields[source]);
     setBusy("work_lines");
     setMsg(null);
     try {
@@ -241,16 +241,16 @@ export function InvoicePreviewPanel({
       }
       const added = data?.added ?? 0;
       if (added === 0) {
-        setMsg("Nothing new to add - every work line is already an invoice line item.");
+        setMsg("Nothing new to add - every line is already an invoice line item.");
         return;
       }
       if (data?.items) setMaterials(data.items);
       setVersion((v) => v + 1);
       setActiveTab("invoice");
-      setMsg(`Added ${added} line item${added === 1 ? "" : "s"} from the work carried out. Set their prices below.`);
+      setMsg(`Added ${added} line item${added === 1 ? "" : "s"} from the ${source === "parts_used" ? "parts used" : "work carried out"}. Set their prices below.`);
       router.refresh();
     } catch (error) {
-      console.error("addWorkAsLineItems failed:", error);
+      console.error("addNotesAsLineItems failed:", error);
       setMsg(error instanceof Error ? error.message : "Could not add line items");
     } finally {
       setBusy(null);
@@ -663,7 +663,7 @@ export function InvoicePreviewPanel({
               type="button"
               disabled={busy !== null || parseWorkLines(jobSheetFields.work_carried_out).length === 0}
               className="rounded-md border border-slate-300 px-3 py-2 text-sm hover:bg-slate-50 disabled:opacity-60"
-              onClick={() => void addWorkAsLineItems()}
+              onClick={() => void addNotesAsLineItems("work_carried_out")}
               title="Copy each line of 'Work carried out' onto the invoice as a line item"
             >
               {busy === "work_lines" ? "Adding..." : "Add to invoice as line items"}
@@ -799,6 +799,14 @@ export function InvoicePreviewPanel({
                       }
                     />
                   </label>
+                  <button
+                    type="button"
+                    className="rounded-md border border-slate-300 px-3 py-1.5 text-xs text-slate-700 disabled:opacity-50"
+                    disabled={busy !== null || parseWorkLines(jobSheetFields.parts_used).length === 0}
+                    onClick={() => void addNotesAsLineItems("parts_used")}
+                  >
+                    Add parts to invoice as line items
+                  </button>
                   <label className="block text-xs text-slate-600">
                     Recommendations
                     <textarea

@@ -1,3 +1,4 @@
+import { amountDue } from "@/lib/amount-due";
 import { NextResponse } from "next/server";
 import { createServiceRoleClient } from "@/lib/supabase/admin";
 import { appOrigin, getStripe, stripeConfigured } from "@/lib/stripe";
@@ -47,7 +48,7 @@ export async function POST(
   if (!account?.charges_enabled) return back("unavailable");
 
   const currency = String(tenant?.currency ?? "GBP").toLowerCase();
-  const amount = toMinorUnits(job.total_inc_vat, currency);
+  const amount = toMinorUnits(await amountDue(admin, job.id, job.total_inc_vat), currency);
   if (!amount) return back("unavailable");
 
   const label = `Invoice JOB-${job.job_number ?? ""} — ${String(job.title ?? "Services").slice(0, 120)}`;

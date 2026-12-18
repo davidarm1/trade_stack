@@ -419,6 +419,7 @@ export interface StockItem {
   sku: string | null;
   unit: string | null;
   reorder_threshold: number | null;
+  unit_cost?: number | null;
   current_qty: number;
   notes: string | null;
   is_active: boolean;

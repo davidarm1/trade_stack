@@ -1,3 +1,4 @@
+import { amountDue } from "@/lib/amount-due";
 import { notFound } from "next/navigation";
 import { createServiceRoleClient } from "@/lib/supabase/admin";
 import { formatMinor, isPayToken, toMinorUnits } from "@/lib/payments";
@@ -38,7 +39,7 @@ export default async function PayInvoicePage({
 
   const company = String(tenant?.name ?? "").trim() || "the supplier";
   const currency = String(tenant?.currency ?? "GBP");
-  const minor = toMinorUnits(job.total_inc_vat, currency);
+  const minor = toMinorUnits(await amountDue(admin, job.id, job.total_inc_vat), currency);
   const isPaid =
     Boolean(job.invoice_paid_at) || String(job.payment_status ?? "").toLowerCase() === "paid";
   const canPay =

@@ -1,5 +1,6 @@
 Throwaway-Postgres check of the role migrations (no Supabase needed). The stub schema models
-production before the fix: `users.role` is an enum and `memberships.role` has a CHECK, neither allowing 'office'.
+production as confirmed on 2026-12-07: `users.role` is an enum that already has 'office'; `memberships.role` is plain text; the users
+trigger and memberships SELECT-only policy exist. So the office-role migration is a no-op here (it is skipped in production).
 
     docker run -d --name pgt -e POSTGRES_PASSWORD=x postgres:16-alpine
     for f in tests/role_rls_harness/00_stub_schema.sql \

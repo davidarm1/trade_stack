@@ -1,5 +1,6 @@
 "use client";
 
+import { undoPayments } from "@/actions/payment-records";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import {
@@ -454,41 +455,20 @@ export function JobDetailActions({
         >
           Send Job Sheet
         </button>
-        {paidDone ? (
+        {paidDone && (
           <button
             type="button"
             disabled={busyKey !== null}
             className="rounded-md border border-amber-300 px-3 py-2 text-sm text-amber-900 hover:bg-amber-50"
-            onClick={() =>
-              patch(
-                "undo_paid",
-                {
-                  invoice_paid_at: null,
-                  payment_status: "unpaid",
-                },
-                "Payment status reverted to unpaid.",
-              )
-            }
+            onClick={() => {
+              if (!window.confirm("Reopen this invoice and remove hand-entered payments?")) return;
+              void undoPayments(jobId).then((r) => {
+                setMsg(r.error ?? "Payment status reverted to unpaid.");
+                router.refresh();
+              });
+            }}
           >
             Undo Paid
-          </button>
-        ) : (
-          <button
-            type="button"
-            disabled={busyKey !== null || !paidEnabled}
-            className={paidEnabled ? readyBtn : blockedBtn}
-            onClick={() =>
-              patch(
-                "paid",
-                {
-                  invoice_paid_at: new Date().toISOString(),
-                  payment_status: "paid",
-                },
-                "Marked as paid.",
-              )
-            }
-          >
-            Mark Paid
           </button>
         )}
       </div>

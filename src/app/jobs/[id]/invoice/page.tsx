@@ -1,3 +1,4 @@
+import { invoiceNumberFor } from "@/lib/invoice-number";
 import { redirect } from "next/navigation";
 import { resolveBrandingFromSettings } from "@/lib/branding-settings";
 import { createClient } from "@/lib/supabase/server";
@@ -6,6 +7,11 @@ import { paymentTermsDaysOrDefault, type JobPayFields } from "@/lib/jobs-payment
 import { resolveInvoiceFooterText } from "@/lib/invoice-footer";
 import { LABOUR_LABEL_SETTING_KEY, resolveLabourLabel } from "@/lib/labour-label";
 import { InvoiceView } from "./invoice-view";
+
+/** Module-level so the clock read stays out of the render body. */
+function dueDateFromNow(termsDays: number): string {
+  return new Date(Date.now() + termsDays * 24 * 60 * 60 * 1000).toLocaleDateString("en-GB");
+}
 
 export default async function JobInvoiceStandalonePage({
   params,
@@ -145,12 +151,12 @@ export default async function JobInvoiceStandalonePage({
         invoiceFooterText,
         showPaymentDetails: !footerUsesBankDetails,
         showVatLine: vatRegistered,
-        invoiceNumber: String(job.custom_invoice_number || `INV-${id.slice(0, 8)}`).trim(),
+        invoiceNumber: invoiceNumberFor(job),
         invoiceDate: new Date().toLocaleDateString("en-GB"),
         dueDate:
           termsDays == null
             ? "—"
-            : new Date(Date.now() + termsDays * 24 * 60 * 60 * 1000).toLocaleDateString("en-GB"),
+            : dueDateFromNow(termsDays),
         jobReference: String(job.job_number ?? "").trim() || id.slice(0, 8),
         clientName: String(client?.company_name || client?.contact_name || "").trim(),
         billingAddress1: String(client?.address1 || "").trim(),

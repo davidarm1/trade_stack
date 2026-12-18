@@ -5,6 +5,7 @@ import { getQuote } from "@/actions/quotes";
 import { getTenantCurrencyCode } from "@/lib/tenant-currency";
 import type { Quote } from "@/types/database";
 import { EditQuoteForm } from "./edit-quote-form";
+import { SendQuote } from "./send-quote";
 
 export async function generateMetadata({
   params,
@@ -46,6 +47,7 @@ export default async function QuoteDetailPage({
         Update details, archive when lost, or create a job when the customer
         approves.
       </p>
+      <SendQuote quoteId={id} email={(quote as Quote).customer_email} />
       <EditQuoteForm quote={quote as Quote} currencyCode={currencyCode} />
     </div>
   );

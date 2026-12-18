@@ -1,3 +1,5 @@
+import { balanceDue } from "@/lib/payment-balance";
+import { fetchAllRows } from "@/lib/fetch-all-rows";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   inOutstandingBucket,
@@ -218,6 +220,7 @@ function quoteStatus(q: QuoteRow): string {
 // ── pure computation (exported so tests can drive it directly) ───────────────
 
 export type ComputeInput = {
+  payments?: PaymentRow[];
   jobs: JobRow[];
   receiptsTotal: number;
   wagesPaid: number;
@@ -230,6 +233,11 @@ export type ComputeInput = {
   tenantDefaultTermsDays?: number | null;
 };
 
+export type PaymentRow = { job_id: string; amount_minor: number; paid_at: string };
+
+// A quote that was accepted, declined or booked was sent first.
+const SENT_QUOTE_STATUSES: ReadonlySet<string> = new Set(["sent", "accepted", "declined", "booked"]);
+
 export function computePeriodMetrics({
   jobs,
   receiptsTotal,
@@ -241,6 +249,7 @@ export function computePeriodMetrics({
   month,
   now,
   tenantDefaultTermsDays = null,
+  payments = [],
 }: ComputeInput): ComputedMetrics {
   const { start: monthStart, end: monthEnd } = londonMonthBounds(year, month);
   const { weekStartKey, weekEndKey } = londonWeekDateKeys(now);
@@ -275,16 +284,28 @@ export function computePeriodMetrics({
     tsInRange(j.invoice_paid_at, monthStart, monthEnd),
   );
 
-  const incomeReceived = sumJobAmounts(paidThisMonth);
+  // Jobs with recorded payments count each payment in the month it arrived;
+  // the rest count the whole invoice when marked paid.
+  const jobsWithPayments = new Set(payments.map((p) => p.job_id));
+  const incomeReceived =
+    sumJobAmounts(paidThisMonth.filter((j) => !jobsWithPayments.has(j.id))) +
+    payments
+      .filter((p) => tsInRange(p.paid_at, monthStart, monthEnd))
+      .reduce((s, p) => s + Number(p.amount_minor) / 100, 0);
+  // What is still owed on an invoice, after any part payments.
+  const owed = (j: JobRow) =>
+    balanceDue(jobAmount(j), payments.filter((p) => p.job_id === j.id).map((p) => Number(p.amount_minor) / 100));
+  const sumOwed = (rows: JobRow[]) => rows.reduce((s, j) => s + owed(j), 0);
   const invoicedAccrued = sumJobAmounts(invoicedThisMonth);
   const netProfit = incomeReceived - receiptsTotal - wagesPaid;
   const taxReserve = invoicedAccrued > 0 ? invoicedAccrued * TAX_RESERVE_RATE : 0;
-  const spendableThisMonth = Math.max(0, netProfit - taxReserve);
   const vatOnInvoicesThisMonth = invoicedThisMonth.reduce(
     (s, j) => s + Number(j.vat_amount ?? 0),
     0,
   );
   const vatLiabilityEstimate = vatOnInvoicesThisMonth - receiptsVatTotal;
+  // VAT owed is not spendable, and a shortfall is shown rather than hidden.
+  const spendableThisMonth = netProfit - taxReserve - Math.max(0, vatLiabilityEstimate);
 
   const quotesAwaitingResponseRows = quotesRows.filter((q) => {
     const status = quoteStatus(q);
@@ -298,7 +319,7 @@ export function computePeriodMetrics({
   const monthEndKey = new Date(year, month, 0).toISOString().slice(0, 10);
   const sentQuotesThisMonthRows = quotesRows.filter((q) => {
     const quoteDay = dateKeyForQuote(q);
-    return !!quoteDay && quoteDay >= monthStartKey && quoteDay <= monthEndKey && quoteStatus(q) === "sent";
+    return !!quoteDay && quoteDay >= monthStartKey && quoteDay <= monthEndKey && SENT_QUOTE_STATUSES.has(quoteStatus(q));
   });
   const wonQuotesThisMonthRows = quotesRows.filter((q) => {
     const quoteDay = dateKeyForQuote(q);
@@ -346,7 +367,7 @@ export function computePeriodMetrics({
 
   for (const j of overdueJobs) {
     const f = followupMap.get(j.id) ?? null;
-    const amt = jobAmount(j);
+    const amt = owed(j);
 
     if (!f) {
       overdueNeedsFirstContact.count++;
@@ -391,11 +412,11 @@ export function computePeriodMetrics({
     upcomingJobs: futureJobs.length,
     upcomingJobsValue: sumJobAmounts(futureJobs),
     overdueCount: overdueJobs.length,
-    overdueValue: sumJobAmounts(overdueJobs),
+    overdueValue: sumOwed(overdueJobs),
     readyToInvoice: todoJobs.length,
     readyToInvoiceValue: sumJobAmounts(todoJobs),
     awaitingPayment: outstandingJobs.length,
-    awaitingPaymentValue: sumJobAmounts(outstandingJobs),
+    awaitingPaymentValue: sumOwed(outstandingJobs),
     pendingQuotes,
     pendingQuotesValue,
     quotesAwaitingResponse,
@@ -434,11 +455,15 @@ export async function getPeriodMetrics(
   const monthEndDate = new Date(year, month, 0).toISOString().slice(0, 10);
 
   const [jobsRes, receiptsRes, receiptsVatRes, quotesRes, wagesRes, followupsRes, tenantRes] = await Promise.all([
-    supabase
-      .from("jobs")
-      .select(JOB_SELECT)
-      .eq("tenant_id", tenantId)
-      .is("deleted_at", null),
+    fetchAllRows((from, to) =>
+      supabase
+        .from("jobs")
+        .select(JOB_SELECT)
+        .eq("tenant_id", tenantId)
+        .is("deleted_at", null)
+        .order("id")
+        .range(from, to),
+    ),
     supabase
       .from("receipts")
       .select("amount_total, payment_status")
@@ -474,6 +499,11 @@ export async function getPeriodMetrics(
     supabase.from("tenants").select("currency, default_payment_terms_days").eq("id", tenantId).maybeSingle(),
   ]);
 
+  const paymentsRes = await fetchAllRows((from, to) =>
+    supabase.from("job_payments").select("job_id, amount_minor, paid_at")
+      .eq("tenant_id", tenantId).order("id").range(from, to),
+  );
+  const payments = (paymentsRes.data ?? []) as PaymentRow[];
   const jobs = (jobsRes.data ?? []) as JobRow[];
   const receiptsTotal = (receiptsRes.data ?? []).reduce(
     (s, r) => s + Number((r as { amount_total?: number | null }).amount_total ?? 0),
@@ -499,6 +529,6 @@ export async function getPeriodMetrics(
   return {
     currencyCode,
     defaultPaymentTermsDays,
-    ...computePeriodMetrics({ jobs, receiptsTotal, receiptsVatTotal, wagesPaid, quotesRows, followups, year, month, now, tenantDefaultTermsDays: defaultPaymentTermsDays }),
+    ...computePeriodMetrics({ jobs, receiptsTotal, receiptsVatTotal, wagesPaid, quotesRows, followups, year, month, now, tenantDefaultTermsDays: defaultPaymentTermsDays, payments }),
   };
 }
