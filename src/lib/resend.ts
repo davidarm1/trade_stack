@@ -1,6 +1,9 @@
 import { Resend } from "resend";
+import { isDemoTenant } from "@/lib/demo-tenant";
 
 type InvoiceEmailArgs = {
+  /** Company sending the email; demo companies never send real email. */
+  tenantId?: string | null;
   to: string[];
   subject: string;
   html: string;
@@ -38,6 +41,11 @@ function formatFromHeader(displayName: string | undefined, address: string): str
 }
 
 export async function sendInvoiceEmail(args: InvoiceEmailArgs): Promise<void> {
+  if (isDemoTenant(args.tenantId)) {
+    // Pretend it sent, so the demo flow completes, but never email a real person.
+    console.info("[demo] suppressed outbound email", { subject: args.subject });
+    return;
+  }
   const apiKey = getRequiredEnv("RESEND_API_KEY");
   const fromAddress = getInvoiceFromAddress();
   const from = formatFromHeader(args.fromName, fromAddress);

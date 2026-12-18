@@ -142,7 +142,7 @@ export default async function QuotesPage({
     if (!statusFilter) return true;
     const status = (q.status ?? "").trim().toLowerCase();
     if (statusFilter === "awaiting_response") {
-      return status === "pending" || status === "sent";
+      return ["draft", "pending", "quoted", "sent"].includes(status);
     }
     return status === statusFilter;
   });

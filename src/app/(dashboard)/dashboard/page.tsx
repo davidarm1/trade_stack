@@ -1,10 +1,13 @@
+import { balanceDue } from "@/lib/payment-balance";
+import { cashForecast } from "@/lib/cash-forecast";
+import { fetchJobMargins } from "@/lib/job-margins-fetch";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { getDashboardUserRole } from "@/lib/dashboard-role";
 import { getJobs } from "@/actions/jobs";
 import { getJobLatestFollowups, type FollowupRow } from "@/actions/contact-log";
 import { formatCurrency } from "@/lib/format-currency";
-import { calendarDaysToInvoiceDue, inOverdueBucket, invoiceDueMs, jobAmount, paymentTermsDaysOrDefault, type JobPayFields } from "@/lib/jobs-payment-buckets";
+import { calendarDaysToInvoiceDue, inOverdueBucket, inOutstandingBucket, invoiceDueMs, jobAmount, paymentTermsDaysOrDefault, type JobPayFields } from "@/lib/jobs-payment-buckets";
 import { getPeriodMetrics, londonPartsOf } from "@/lib/metrics/period-totals";
 import { MonthNav } from "./month-nav";
 
@@ -157,13 +160,41 @@ export default async function DashboardPage({
     getJobLatestFollowups(),
   ]);
   const currencyCode = metrics.currencyCode;
+  const [paymentsRes, billsRes, wagesRes] = await Promise.all([
+    supabase.from("job_payments").select("job_id, amount_minor").eq("tenant_id", profile.tenant_id),
+    supabase.from("receipts").select("amount_total, due_date, payment_status")
+      .eq("tenant_id", profile.tenant_id).is("parent_receipt_id", null)
+      .or("payment_status.is.null,payment_status.neq.paid"),
+    supabase.from("wages").select("total_wage")
+      .eq("tenant_id", profile.tenant_id).eq("approval_status", "pending"),
+  ]);
+  const owedOn = (job: JobPayFields & { id: string }) =>
+    balanceDue(
+      jobAmount(job),
+      (paymentsRes.data ?? []).filter((p) => p.job_id === job.id).map((p) => Number(p.amount_minor) / 100),
+    );
   const dashboardJobs = (jobsRes.data ?? []) as Array<
     JobPayFields & {
       id: string;
       client_name?: string | null;
       title?: string | null;
+      received_from_engineer_at?: string | null;
+      approved_at?: string | null;
+      invoice_schedule_status?: string | null;
     }
   >;
+  const awaitingApproval = dashboardJobs.filter(
+    (j) =>
+      j.received_from_engineer_at &&
+      !j.approved_at &&
+      !j.invoice_sent_at &&
+      !["completed", "invoiced", "cancelled"].includes(String(j.status ?? "").toLowerCase()),
+  );
+  const failedSends = dashboardJobs.filter((j) => j.invoice_schedule_status === "failed");
+  const waitingOnOffice = [
+    ...awaitingApproval.map((j) => ({ job: j, why: "Engineer finished, awaiting approval" })),
+    ...failedSends.map((j) => ({ job: j, why: "Scheduled invoice failed to send" })),
+  ];
   const followupMap = new Map<string, FollowupRow>();
   for (const followup of followupsRes.data ?? []) {
     followupMap.set(followup.job_id, followup);
@@ -371,7 +402,7 @@ export default async function DashboardPage({
       const followup = followupMap.get(job.id) ?? null;
       const dueMs = invoiceDueMs(job.invoice_sent_at, paymentTermsDaysOrDefault(job, metrics.defaultPaymentTermsDays));
       const daysLate = dueMs != null ? Math.max(1, -calendarDaysToInvoiceDue(dueMs)) : 0;
-      const amount = jobAmount(job);
+      const amount = owedOn(job);
       return {
         id: job.id,
         clientName: job.client_name ?? "Unknown client",
@@ -386,6 +417,40 @@ export default async function DashboardPage({
       };
     })
     .sort((a, b) => b.daysLate - a.daysLate || b.amount - a.amount || a.clientName.localeCompare(b.clientName));
+
+  const ageing = [
+    { label: "0-30 days late", min: 0, max: 30 },
+    { label: "31-60 days late", min: 31, max: 60 },
+    { label: "Over 60 days late", min: 61, max: Infinity },
+  ].map((band) => {
+    const rows = overdueDebtRows.filter((r) => r.daysLate >= band.min && r.daysLate <= band.max);
+    return { label: band.label, count: rows.length, total: rows.reduce((s, r) => s + r.amount, 0) };
+  });
+
+  const forecast = cashForecast({
+    now,
+    invoices: dashboardJobs
+      .filter((j) => inOutstandingBucket(j, metrics.defaultPaymentTermsDays) || inOverdueBucket(j, metrics.defaultPaymentTermsDays))
+      .map((j) => ({
+        amountDue: owedOn(j),
+        dueMs: invoiceDueMs(j.invoice_sent_at, paymentTermsDaysOrDefault(j, metrics.defaultPaymentTermsDays)),
+      })),
+    bills: (billsRes.data ?? []).map((b) => ({ amount: Number(b.amount_total ?? 0), dueDate: b.due_date })),
+    pendingWages: (wagesRes.data ?? []).reduce((s, w) => s + Number(w.total_wage ?? 0), 0),
+  });
+
+  const invoicedJobs = canSeeFinancials
+    ? dashboardJobs.filter((j) => {
+        if (!j.invoice_sent_at) return false;
+        const sent = londonPartsOf(new Date(j.invoice_sent_at));
+        return sent.year === year && sent.month === month;
+      })
+    : [];
+  const margins = await fetchJobMargins(supabase, profile.tenant_id, invoicedJobs).catch(() => null);
+  const marginTotals = [...(margins?.values() ?? [])].reduce(
+    (t, m) => ({ margin: t.margin + m.margin, costs: t.costs + m.costs, missing: t.missing + m.missing }),
+    { margin: 0, costs: 0, missing: 0 },
+  );
 
   const overdueSummary =
     overdueDebtRows.length > 0
@@ -406,6 +471,22 @@ export default async function DashboardPage({
           <MonthNav year={year} month={month} />
         </div>
       </div>
+
+      {waitingOnOffice.length > 0 ? (
+        <section className="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-5">
+          <h2 className="text-base font-semibold text-slate-900">Waiting on the office ({waitingOnOffice.length})</h2>
+          <ul className="mt-3 space-y-1 text-sm text-slate-700">
+            {waitingOnOffice.map(({ job, why }) => (
+              <li key={`${job.id}-${why}`}>
+                <Link href={`/jobs/${job.id}`} className="font-medium underline">
+                  {job.title?.trim() || "Untitled job"}
+                </Link>{" "}
+                · {job.client_name ?? "Unknown client"} · {why}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       <section className="mt-6">
         <SectionLabel eyebrow="Money waiting to come in" title="Cash to collect" description="The items most likely to affect near-term cash." />
@@ -566,14 +647,57 @@ export default async function DashboardPage({
           <FinancialSummaryRow label="VAT Estimate" value={metrics.vatLiabilityEstimate} currencyCode={currencyCode} tone="reserve" showSign={false} />
           <FinancialSummaryRow label="Spendable This Month" value={metrics.spendableThisMonth} currencyCode={currencyCode} tone={metrics.spendableThisMonth >= 0 ? "positive" : "negative"} large />
           <p className="mt-3 text-xs text-slate-400">
-            Tax reserve is 20% of invoices raised this month (accrual basis). VAT estimate is invoice VAT minus VAT on recorded outgoings for the selected month.
+            Tax reserve is 20% of invoices raised this month (accrual basis). VAT estimate is invoice VAT minus VAT on recorded outgoings for the selected month. Spendable is net profit less the tax reserve and any VAT owed.
           </p>
         </div>
       </section>
       ) : null}
 
+      {canSeeFinancials ? (
+        <section className="mt-8 grid gap-4 lg:grid-cols-2">
+          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+            <h2 className="mb-3 text-base font-semibold text-slate-900">Next 30 days</h2>
+            <FinancialSummaryRow label="Invoices falling due" value={forecast.dueIn} currencyCode={currencyCode} tone="positive" />
+            <FinancialSummaryRow label="Bills due" value={forecast.billsOut} currencyCode={currencyCode} tone="negative" showSign={false} />
+            <FinancialSummaryRow label="Wages awaiting approval" value={forecast.wagesOut} currencyCode={currencyCode} tone="negative" showSign={false} />
+            <FinancialSummaryRow label="Expected net" value={forecast.net} currencyCode={currencyCode} tone={forecast.net >= 0 ? "positive" : "negative"} large />
+            <p className="mt-2 text-xs text-slate-400">
+              Not counted: {formatCurrency(forecast.overdueIn, currencyCode)} already overdue and{" "}
+              {formatCurrency(forecast.undatedIn, currencyCode)} with no payment terms.
+            </p>
+          </div>
+          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+            <h2 className="mb-3 text-base font-semibold text-slate-900">Job margin, invoiced in {monthLabel}</h2>
+            {margins ? (
+              <>
+                <FinancialSummaryRow label="Direct costs" value={marginTotals.costs} currencyCode={currencyCode} tone="negative" showSign={false} />
+                <FinancialSummaryRow label="Gross margin" value={marginTotals.margin} currencyCode={currencyCode} tone={marginTotals.margin >= 0 ? "positive" : "negative"} large />
+                {marginTotals.missing > 0 ? (
+                  <p className="mt-2 text-xs text-amber-700">
+                    {marginTotals.missing} costs left out for lack of an hourly rate or stock unit cost.
+                  </p>
+                ) : null}
+              </>
+            ) : (
+              <p className="text-sm text-slate-500">Margin could not be calculated.</p>
+            )}
+          </div>
+        </section>
+      ) : null}
+
       <section className="mt-8">
         <SectionLabel eyebrow="Attention required" title="Overdue payments" description={overdueSummary} />
+        <div className="mt-4 grid gap-4 sm:grid-cols-3">
+          {ageing.map((band) => (
+            <div key={band.label} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+              <p className="text-xs text-slate-500">{band.label}</p>
+              <p className="mt-1 text-lg font-semibold tabular-nums text-slate-900">
+                {formatCurrency(band.total, currencyCode)}
+              </p>
+              <p className="text-xs text-slate-500">{band.count} invoice{band.count === 1 ? "" : "s"}</p>
+            </div>
+          ))}
+        </div>
         <div className="mt-4 overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
           <table className="min-w-full divide-y divide-slate-200 text-sm">
             <thead className="bg-slate-50">
@@ -590,7 +714,7 @@ export default async function DashboardPage({
                 overdueDebtRows.map((row) => (
                   <tr key={row.id} className="hover:bg-slate-50/60">
                     <td className="px-4 py-3 align-top">
-                      <div className="font-medium text-slate-900">{row.clientName}</div>
+                      <Link href={`/jobs/${row.id}`} className="font-medium text-slate-900 underline">{row.clientName}</Link>
                       <div className="text-xs text-slate-500">{row.jobRef}</div>
                     </td>
                     <td className="px-4 py-3 align-top font-semibold tabular-nums text-red-700">{row.amountLabel}</td>

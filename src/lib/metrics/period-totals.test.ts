@@ -198,8 +198,8 @@ describe("computePeriodMetrics — tax reserve is accrual basis", () => {
   });
 });
 
-describe("computePeriodMetrics — spendable floors at 0", () => {
-  it("spendableThisMonth is zero when taxReserve > netProfit", () => {
+describe("computePeriodMetrics — spendable shows a shortfall", () => {
+  it("spendableThisMonth is negative when taxReserve > netProfit", () => {
     const jobs = [
       makeJob({
         id: "j1",
@@ -212,7 +212,7 @@ describe("computePeriodMetrics — spendable floors at 0", () => {
     const m = computePeriodMetrics({ ...BASE_INPUT, jobs, receiptsTotal: 5000 });
     expect(m.netProfit).toBe(-3000);
     expect(m.taxReserve).toBe(2000 * TAX_RESERVE_RATE); // 400
-    expect(m.spendableThisMonth).toBe(0); // floored
+    expect(m.spendableThisMonth).toBe(-3000 - 2000 * TAX_RESERVE_RATE);
   });
 });
 

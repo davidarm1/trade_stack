@@ -135,42 +135,6 @@ export async function sendJobInvoiceCore(args: {
   const downloadUrl = b2DownloadPathForKey(key);
   const publicInvoiceUrl = emailFileLink(key);
 
-  const now = new Date().toISOString();
-
-  const { error: clearErr } = await supabase
-    .from("job_invoice_versions")
-    .update({ is_current: false })
-    .eq("tenant_id", tenantId)
-    .eq("job_id", jobId)
-    .eq("is_current", true);
-  if (clearErr) return { data: null, error: clearErr.message };
-
-  const { error: insErr } = await supabase.from("job_invoice_versions").insert({
-    tenant_id: tenantId,
-    job_id: jobId,
-    version_no: nextVersion,
-    reason: trimmedReason || null,
-    file_name: fileName,
-    b2_key: key,
-    public_url: key,
-    is_current: true,
-    created_by_id: actor.userId,
-    created_by_membership_id: actor.membershipId ?? null,
-    created_at: now,
-  });
-  if (insErr) return { data: null, error: insErr.message };
-
-  const { error: fileErr } = await supabase.from("tenant_files").insert({
-    tenant_id: tenantId,
-    job_id: jobId,
-    file_type: "invoice",
-    b2_key: key,
-    file_name: fileName,
-    file_size_bytes: buffer.length,
-    public_url: key,
-  });
-  if (fileErr) return { data: null, error: fileErr.message };
-
   const subjectCore = jobInvoiceEmailSubject({
     jobNumber: jobMeta.job_number as number | null | undefined,
     title: String(jobMeta.title ?? "Invoice"),
@@ -216,6 +180,7 @@ export async function sendJobInvoiceCore(args: {
     .join("\n");
   try {
     await sendInvoiceEmail({
+      tenantId,
       to: recipients,
       subject,
       html,
@@ -234,14 +199,52 @@ export async function sendJobInvoiceCore(args: {
     const message = e instanceof Error ? e.message : "Email send failed.";
     return {
       data: null,
-      error: `Invoice PDF stored, but email sending failed: ${message}`,
+      error: `Email sending failed, so the invoice was not marked as sent: ${message}`,
     };
   }
+
+  // Recorded only once the email has gone, so a failed send leaves no phantom version.
+  const now = new Date().toISOString();
+
+  const { error: clearErr } = await supabase
+    .from("job_invoice_versions")
+    .update({ is_current: false })
+    .eq("tenant_id", tenantId)
+    .eq("job_id", jobId)
+    .eq("is_current", true);
+  if (clearErr) return { data: null, error: clearErr.message };
+
+  const { error: insErr } = await supabase.from("job_invoice_versions").insert({
+    tenant_id: tenantId,
+    job_id: jobId,
+    version_no: nextVersion,
+    reason: trimmedReason || null,
+    file_name: fileName,
+    b2_key: key,
+    public_url: key,
+    is_current: true,
+    created_by_id: actor.userId,
+    created_by_membership_id: actor.membershipId ?? null,
+    created_at: now,
+  });
+  if (insErr) return { data: null, error: insErr.message };
+
+  const { error: fileErr } = await supabase.from("tenant_files").insert({
+    tenant_id: tenantId,
+    job_id: jobId,
+    file_type: "invoice",
+    b2_key: key,
+    file_name: fileName,
+    file_size_bytes: buffer.length,
+    public_url: key,
+  });
+  if (fileErr) return { data: null, error: fileErr.message };
 
   const { error: jobErr } = await supabase
     .from("jobs")
     .update({
-      invoice_sent_at: now,
+      // A corrected re-send must not restart the payment clock.
+      invoice_sent_at: (jobMeta.invoice_sent_at as string | null) ?? now,
       invoice_sent_to_email: recipients.join(", "),
       updated_at: now,
       status: "invoiced",

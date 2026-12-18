@@ -1,15 +1,20 @@
+import { redirect } from "next/navigation";
+import { getCurrentUserRole as getRoleForOwnerGate } from "@/lib/tenant";
 import { Suspense } from "react";
 import { getWages } from "@/actions/wages";
 import { getTeamMembersWithMembershipIds } from "@/actions/team";
 import { getTenantCurrencyCode } from "@/lib/tenant-currency";
 import { WagesFilters } from "./wages-filters";
 import { WageRow } from "./wage-row";
+import { NewWage } from "./new-wage";
 
 export default async function WagesPage({
   searchParams,
 }: {
   searchParams: Promise<{ [key: string]: string | undefined }>;
 }) {
+  // Owner only (bank details, company settings, wages, staff & roles).
+  if ((await getRoleForOwnerGate()) !== "owner") redirect("/dashboard");
   const params = await searchParams;
   const currencyCode = await getTenantCurrencyCode();
   // wages rows are keyed by membership_id, not user id — options must be
@@ -45,6 +50,8 @@ export default async function WagesPage({
       >
         <WagesFilters userOptions={userOptions} />
       </Suspense>
+
+      <NewWage people={userOptions} />
 
       <div className="mt-4 overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm">
         <table className="min-w-full divide-y divide-slate-200 text-sm">

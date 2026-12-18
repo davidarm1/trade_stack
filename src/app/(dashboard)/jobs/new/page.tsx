@@ -29,8 +29,8 @@ export default async function NewJobPage() {
       </Link>
       <h1 className="mt-4 text-2xl font-semibold text-slate-900">New job</h1>
       <p className="mt-1 text-sm text-slate-600">
-        Add a job for a client — enter details yourself, or paste a client message
-        to parse with OpenAI (set OPENAI_API_KEY for the app server).
+        Fill in the steps below. Only the client and a job title are needed —
+        everything else can be added or changed later.
       </p>
       <NewJobEntry engineers={engineers} labourLabel={labourLabel} />
     </div>

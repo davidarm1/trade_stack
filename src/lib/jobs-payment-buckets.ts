@@ -50,6 +50,7 @@ function classifyBillingBucket(
   tenantDefaultTermsDays: number | null = null,
 ): BillingBucket {
   if (isPaid(j)) return null;
+  if ((j.status ?? "").toLowerCase() === "cancelled") return null;
   const payment = (j.payment_status ?? "").toLowerCase();
   const sentAtRaw = String(j.invoice_sent_at ?? "").trim();
   if (!sentAtRaw) {

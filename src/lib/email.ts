@@ -166,3 +166,28 @@ export async function sendMarketingEmail(args: {
     };
   }
 }
+
+/** Tells support that a company owner asked, in the app, to delete their account. */
+export async function sendOwnerDeletionRequestEmail(args: {
+  userEmail: string | null;
+  userId: string;
+  companyIds: string[];
+}) {
+  const to = getRequiredEnv("SUPPORT_NOTIFY_EMAIL") ?? "hello@tradestackcloud.co.uk";
+  const who = args.userEmail ?? args.userId;
+  const text = [
+    "A company owner asked to delete their Trade Stack account from the mobile app.",
+    "",
+    `User: ${who}`,
+    `User id: ${args.userId}`,
+    `Company ids: ${args.companyIds.join(", ") || "(none found)"}`,
+    "",
+    "Owners can't be removed automatically because that would orphan the company. Please contact them, confirm they want the whole company account closed (or a new owner named), then action it. Reply within the 30 days stated on /delete-account.html.",
+  ].join("\n");
+  await sendAuthEmail({
+    to,
+    subject: `Account deletion request: ${who}`,
+    html: `<p>${text.replace(/[<>&]/g, " ").replace(/\n/g, "<br/>")}</p>`,
+    text,
+  });
+}

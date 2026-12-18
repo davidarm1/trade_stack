@@ -1,7 +1,7 @@
 "use server";
 
 import { createClient as createSupabaseServerClient } from "@/lib/supabase/server";
-import { getTenantContext } from "@/lib/tenant";
+import { getTenantContext, requireTenantRole } from "@/lib/tenant";
 import { revalidatePath } from "next/cache";
 import type { Client } from "@/types/database";
 
@@ -10,9 +10,27 @@ type ClientInsert = Partial<
 >;
 
 export async function createClient(data: ClientInsert) {
-  const ctx = await getTenantContext();
+  const ctx = await requireTenantRole();
   if (!ctx.success) return { data: null, error: ctx.error };
   const supabase = await createSupabaseServerClient();
+
+  const name = String(data.company_name ?? "").trim();
+  if (name) {
+    const { data: same, error: sameErr } = await supabase
+      .from("clients")
+      .select("id")
+      .eq("tenant_id", ctx.tenantId)
+      .is("deleted_at", null)
+      .ilike("company_name", name.replace(/[\\%_]/g, "\\$&"))
+      .limit(1);
+    if (sameErr) return { data: null, error: sameErr.message };
+    if (same?.length) {
+      return {
+        data: null,
+        error: `A client called "${name}" already exists. Pick it from the list, or add something to the name to tell them apart.`,
+      };
+    }
+  }
 
   const { data: row, error } = await supabase
     .from("clients")
@@ -71,7 +89,7 @@ export async function searchClients(query: string) {
 }
 
 export async function updateClient(id: string, data: ClientInsert) {
-  const ctx = await getTenantContext();
+  const ctx = await requireTenantRole();
   if (!ctx.success) return { data: null, error: ctx.error };
   const supabase = await createSupabaseServerClient();
 

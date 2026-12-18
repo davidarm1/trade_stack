@@ -33,6 +33,7 @@ export default async function EditJobPage({
     id: string;
     title: string | null;
     description: string | null;
+    notes: string | null;
     status: string | null;
     assigned_engineer_membership_id: string | null;
     date_onsite: string | null;
@@ -70,6 +71,7 @@ export default async function EditJobPage({
           id: job.id,
           title: job.title,
           description: job.description,
+          notes: job.notes,
           status: job.status,
           assigned_engineer_membership_id: job.assigned_engineer_membership_id,
           date_onsite: job.date_onsite,

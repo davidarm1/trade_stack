@@ -29,31 +29,18 @@ export const NAV_HREFS_BY_ROLE: Record<UserRole, readonly string[]> = {
     "/clients",
     "/receipts",
     "/timesheets",
-    "/wages",
-    "/team",
     "/vans",
     "/van-stock",
     "/store-room",
     "/email-marketing",
     "/onboarding",
-    "/settings",
   ],
-  engineer: [
-    "/account/security",
-    "/dashboard",
-    "/jobs",
-    "/quotes",
-    "/clients",
-    "/receipts",
-    "/timesheets",
-    "/vans",
-    "/van-stock",
-    "/store-room",
-    "/onboarding",
-  ],
+  // Engineers use the mobile app only; the web dashboard is blocked for them.
+  engineer: [],
   viewer: [
     "/account/security",
     "/dashboard",
+    "/collections",
     "/jobs",
     "/quotes",
     "/clients",
@@ -102,11 +89,11 @@ export function navItemsForRole(
 /** Sidebar access summary for Team page and invite UI. */
 export const TEAM_ROLE_HELP: Record<UserRole, string> = {
   owner:
-    "Full access: all menus including Team, Email Marketing, and Settings. Typically the company account owner.",
+    "Full access: everything, including bank details, company settings, wages, staff and roles, and deleting records.",
   office:
-    "Same menus as owner (Dashboard through Settings). Can add internal staff and manage the company.",
+    "Clients, quotes, jobs (create, edit, assign engineers), invoices and payments, stock and van stock. No bank details, company settings, wages, staff/role management or deleting invoices.",
   engineer:
-    "Dashboard, Jobs, Quotes, Clients, Outgoings, Timesheets, Vans, Store Room, Onboarding. No Wages, Team, Email Marketing, or Settings.",
+    "Mobile app only: their assigned jobs, completions, photos, signatures, timesheets and van stock. No web access.",
   viewer:
-    "Dashboard, Jobs, Quotes, Clients, Onboarding only — no outgoings, timesheets, wages, team, vans, store room, or settings.",
+    "Dashboard, Jobs, Quotes, Clients, Onboarding only (read-only) — no outgoings, timesheets, wages, team, vans, store room, or settings.",
 };

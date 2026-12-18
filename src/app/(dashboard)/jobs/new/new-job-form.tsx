@@ -55,12 +55,11 @@ export function NewJobForm({
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [engineerId, setEngineerId] = useState(
+    () => matchEngineerId(engineers, prefill?.assigned_engineer_name),
+  );
 
   const hintNew = Boolean(prefill?.new_company_name?.trim());
-  const assignedEngineerDefault = matchEngineerId(
-    engineers,
-    prefill?.assigned_engineer_name,
-  );
 
   const [clientQuery, setClientQuery] = useState(
     () => prefill?.new_company_name?.trim() ?? "",
@@ -107,6 +106,7 @@ export function NewJobForm({
 
   useEffect(() => {
     if (isNewClient || debouncedQuery.length < 2) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- clears stale client-search results when the query is too short
       setSuggestions([]);
       setSuggestionsLoading(false);
       return;
@@ -209,13 +209,15 @@ export function NewJobForm({
         contact_name: String(form.get("new_contact_name") ?? "").trim() || null,
         contact_email: String(form.get("new_contact_email") ?? "").trim() || null,
         contact_number: String(form.get("new_contact_number") ?? "").trim() || null,
-        site_address1: String(form.get("new_site_address1") ?? "").trim() || null,
-        site_address2: String(form.get("new_site_address2") ?? "").trim() || null,
-        site_town: String(form.get("new_site_town") ?? "").trim() || null,
-        site_postcode: String(form.get("new_site_postcode") ?? "").trim() || null,
+        // The job's site address doubles as the client's default site, so
+        // the office only types it once (see "Where and when").
+        site_address1: site1 ?? prefill?.new_site_address1?.trim() ?? null,
+        site_address2: site2 ?? prefill?.new_site_address2?.trim() ?? null,
+        site_town: town ?? prefill?.new_site_town?.trim() ?? null,
+        site_postcode: postcode ?? prefill?.new_site_postcode?.trim() ?? null,
         payment_terms_days: form.get("new_payment_terms_days")
           ? Number(form.get("new_payment_terms_days"))
-          : null,
+          : pt,
         default_vat_exempt: form.get("new_default_vat_exempt") === "on",
         notes: String(form.get("new_notes") ?? "").trim() || null,
         is_active: true,
@@ -322,535 +324,497 @@ export function NewJobForm({
     router.push(`/jobs/${data.id}`);
   }
 
+  const hasExtraClientDetail = Boolean(
+    prefill?.new_contact_name ||
+      prefill?.new_address1 ||
+      prefill?.new_town ||
+      prefill?.new_postcode ||
+      prefill?.new_notes,
+  );
+  const hasPricingPrefill = Boolean(
+    prefill?.labour_charge != null ||
+      prefill?.vat_rate != null ||
+      (prefill?.materials?.length ?? 0) > 0,
+  );
+  const hasReferencePrefill = Boolean(
+    prefill?.custom_po_number || prefill?.legacy_ref,
+  );
+
   return (
-    <form onSubmit={handleSubmit} className="mt-8 max-w-2xl space-y-4">
-      <div ref={wrapRef} className="relative">
-        <label className="block text-sm font-medium text-slate-700">
-          Client
-        </label>
-        <p className="mt-0.5 text-xs text-slate-500">
-          Type at least 2 characters to search. Pick a match to auto-fill site
-          details, or type a homeowner/customer name to create them with this
-          job.
-        </p>
-        <input
-          type="text"
-          autoComplete="off"
-          value={clientQuery}
-          disabled={isNewClient}
-          onChange={(e) => {
-            setClientQuery(e.target.value);
-            setSelectedClientId(null);
-            setDropdownOpen(e.target.value.trim().length >= 2);
-          }}
-          onFocus={() => {
-            if (!isNewClient && clientQuery.trim().length >= 2) {
-              setDropdownOpen(true);
-            }
-          }}
-          className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-100"
-          placeholder="Search company or contact…"
-        />
-        {suggestionsLoading && !isNewClient && (
-          <p className="mt-1 text-xs text-slate-500">Searching…</p>
-        )}
-        {dropdownOpen && !isNewClient && suggestions.length > 0 && (
-          <ul
-            className="absolute z-20 mt-1 max-h-56 w-full overflow-auto rounded-md border border-slate-200 bg-white py-1 text-sm shadow-lg"
-            role="listbox"
-          >
-            {suggestions.map((c) => (
-              <li key={c.id}>
-                <button
-                  type="button"
-                  className="w-full px-3 py-2 text-left hover:bg-slate-50"
-                  onMouseDown={(ev) => ev.preventDefault()}
-                  onClick={() => selectExistingClient(c)}
-                >
-                  <span className="font-medium text-slate-900">
-                    {c.company_name}
-                  </span>
-                  {c.contact_name ? (
-                    <span className="ml-2 text-slate-500">
-                      · {c.contact_name}
+    <form onSubmit={handleSubmit} className="mt-8 max-w-2xl space-y-6">
+      {/* 1 — Client */}
+      <Step number={1} title="Who is the job for?">
+        <div ref={wrapRef} className="relative">
+          <input
+            type="text"
+            autoComplete="off"
+            aria-label="Client"
+            value={clientQuery}
+            disabled={isNewClient}
+            onChange={(e) => {
+              setClientQuery(e.target.value);
+              setSelectedClientId(null);
+              setDropdownOpen(e.target.value.trim().length >= 2);
+            }}
+            onFocus={() => {
+              if (!isNewClient && clientQuery.trim().length >= 2) {
+                setDropdownOpen(true);
+              }
+            }}
+            className={`${inputCls} disabled:bg-slate-100`}
+            placeholder="Start typing a client or customer name…"
+          />
+          {suggestionsLoading && !isNewClient && (
+            <p className="mt-1 text-xs text-slate-500">Searching…</p>
+          )}
+          {dropdownOpen && !isNewClient && suggestions.length > 0 && (
+            <ul
+              className="absolute z-20 mt-1 max-h-56 w-full overflow-auto rounded-md border border-slate-200 bg-white py-1 text-sm shadow-lg"
+              role="listbox"
+            >
+              {suggestions.map((c) => (
+                <li key={c.id}>
+                  <button
+                    type="button"
+                    className="w-full px-3 py-2 text-left hover:bg-slate-50"
+                    onMouseDown={(ev) => ev.preventDefault()}
+                    onClick={() => selectExistingClient(c)}
+                  >
+                    <span className="font-medium text-slate-900">
+                      {c.company_name}
                     </span>
-                  ) : null}
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-        <div className="mt-2 flex flex-wrap gap-2">
-          {selectedClientId && !isNewClient && (
-            <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-xs text-slate-700">
-              Linked to saved client
-            </span>
+                    {c.contact_name ? (
+                      <span className="ml-2 text-slate-500">
+                        · {c.contact_name}
+                      </span>
+                    ) : null}
+                  </button>
+                </li>
+              ))}
+            </ul>
           )}
-          {isNewClient ? (
-            <button
-              type="button"
-              className="text-sm font-medium text-slate-600 underline-offset-2 hover:underline"
-              onClick={() => {
-                setIsNewClient(false);
-                setClientQuery("");
-              }}
-            >
-              Cancel new client — search instead
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="text-sm font-medium text-slate-600 underline-offset-2 hover:underline"
-              onClick={() => {
-                startNewClient();
-                setClientQuery("");
-              }}
-            >
-              Need full details? Add new client
-            </button>
+          {!isNewClient && (
+            <p className="mt-1.5 text-xs text-slate-500">
+              {selectedClientId
+                ? "✓ Existing client selected — their site address has been filled in below."
+                : "Pick a saved client from the list. If they aren’t listed, just keep typing their name (a homeowner is fine) and they’ll be saved with this job."}
+            </p>
           )}
-        </div>
-      </div>
-
-      {isNewClient && (
-        <div className="rounded-lg border border-slate-200 bg-slate-50/80 p-4 space-y-4">
-          <h2 className="text-sm font-semibold text-slate-900">New client</h2>
-          <div>
-            <label className="block text-sm font-medium text-slate-700">
-              Company name
-            </label>
-            <input
-              name="new_company_name"
-              required
-              defaultValue={prefill?.new_company_name?.trim() ?? clientQuery}
-              className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-            />
-          </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label className="block text-sm font-medium text-slate-700">
-                Address line 1
-              </label>
-              <input
-                name="new_address1"
-                defaultValue={prefill?.new_address1 ?? ""}
-                className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-slate-700">
-                Address line 2
-              </label>
-              <input
-                name="new_address2"
-                defaultValue={prefill?.new_address2 ?? ""}
-                className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-slate-700">
-                Town
-              </label>
-              <input
-                name="new_town"
-                defaultValue={prefill?.new_town ?? ""}
-                className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-slate-700">
-                Postcode
-              </label>
-              <input
-                name="new_postcode"
-                defaultValue={prefill?.new_postcode ?? ""}
-                className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-              />
-            </div>
-          </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label className="block text-sm font-medium text-slate-700">
-                Contact name
-              </label>
-              <input
-                name="new_contact_name"
-                defaultValue={prefill?.new_contact_name ?? ""}
-                className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-slate-700">
-                Contact email
-              </label>
-              <input
-                name="new_contact_email"
-                type="email"
-                defaultValue={prefill?.new_contact_email ?? ""}
-                className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-slate-700">
-                Contact number
-              </label>
-              <input
-                name="new_contact_number"
-                defaultValue={prefill?.new_contact_number ?? ""}
-                className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-slate-700">
-                Payment terms (days)
-              </label>
-              <input
-                name="new_payment_terms_days"
-                type="number"
-                min={0}
-                defaultValue={
-                  prefill?.new_payment_terms_days != null
-                    ? String(prefill.new_payment_terms_days)
-                    : ""
-                }
-                className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-              />
-            </div>
-          </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label className="block text-sm font-medium text-slate-700">
-                Default site address 1
-              </label>
-              <input
-                name="new_site_address1"
-                defaultValue={prefill?.new_site_address1 ?? ""}
-                className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-slate-700">
-                Default site address 2
-              </label>
-              <input
-                name="new_site_address2"
-                defaultValue={prefill?.new_site_address2 ?? ""}
-                className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-slate-700">
-                Site town
-              </label>
-              <input
-                name="new_site_town"
-                defaultValue={prefill?.new_site_town ?? ""}
-                className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-slate-700">
-                Site postcode
-              </label>
-              <input
-                name="new_site_postcode"
-                defaultValue={prefill?.new_site_postcode ?? ""}
-                className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-              />
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <input
-              id="new_default_vat_exempt"
-              name="new_default_vat_exempt"
-              type="checkbox"
-              className="rounded border-slate-300"
-            />
-            <label
-              htmlFor="new_default_vat_exempt"
-              className="text-sm text-slate-700"
-            >
-              Default VAT exempt
-            </label>
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-slate-700">
-              Notes
-            </label>
-            <textarea
-              name="new_notes"
-              rows={2}
-              defaultValue={prefill?.new_notes ?? ""}
-              className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-            />
-          </div>
-        </div>
-      )}
-
-      <div>
-        <label className="block text-sm font-medium text-slate-700">
-          Title
-        </label>
-        <input
-          name="title"
-          required
-          defaultValue={prefill?.title ?? ""}
-          className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-        />
-      </div>
-      <div>
-        <label className="block text-sm font-medium text-slate-700">
-          Description
-        </label>
-        <textarea
-          name="description"
-          rows={4}
-          defaultValue={prefill?.description ?? ""}
-          className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-        />
-      </div>
-      <div>
-        <label className="block text-sm font-medium text-slate-700">
-          Assigned engineer
-        </label>
-        <select
-          name="assigned_engineer_membership_id"
-          defaultValue={assignedEngineerDefault}
-          className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-        >
-          <option value="">Unassigned</option>
-          {engineers.map((u) => (
-            <option key={u.id} value={u.id}>
-              {u.name ?? u.id}
-            </option>
-          ))}
-        </select>
-      </div>
-      <div className="flex flex-wrap gap-4 sm:col-span-2">
-        <div>
-          <label className="block text-sm font-medium text-slate-700">
-            Date onsite
-          </label>
-          <input
-            name="date_onsite"
-            type="date"
-            defaultValue={prefill?.date_onsite ?? ""}
-            className="mt-1 rounded-md border border-slate-300 px-3 py-2 text-sm"
-          />
-        </div>
-        <div>
-          <label className="block text-sm font-medium text-slate-700">
-            Time onsite
-          </label>
-          <input
-            name="time_onsite"
-            type="time"
-            defaultValue={normalizeTimeOnsite(prefill?.time_onsite).value ?? ""}
-            className="mt-1 rounded-md border border-slate-300 px-3 py-2 text-sm"
-          />
-        </div>
-      </div>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div>
-          <label className="block text-sm font-medium text-slate-700">
-            Site address line 1
-          </label>
-          <input
-            name="site_address1"
-            value={siteAddress1}
-            onChange={(e) => setSiteAddress1(e.target.value)}
-            className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-          />
-        </div>
-        <div>
-          <label className="block text-sm font-medium text-slate-700">
-            Site address line 2
-          </label>
-          <input
-            name="site_address2"
-            value={siteAddress2}
-            onChange={(e) => setSiteAddress2(e.target.value)}
-            className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-          />
-        </div>
-        <div>
-          <label className="block text-sm font-medium text-slate-700">Town</label>
-          <input
-            name="site_town"
-            value={siteTown}
-            onChange={(e) => setSiteTown(e.target.value)}
-            className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-          />
-        </div>
-        <div>
-          <label className="block text-sm font-medium text-slate-700">
-            Postcode
-          </label>
-          <input
-            name="site_postcode"
-            value={sitePostcode}
-            onChange={(e) => setSitePostcode(e.target.value)}
-            className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-          />
-        </div>
-      </div>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div>
-          <label className="block text-sm font-medium text-slate-700">
-            PO number
-          </label>
-          <input
-            name="custom_po_number"
-            autoComplete="off"
-            placeholder="Client purchase order"
-            defaultValue={prefill?.custom_po_number ?? ""}
-            className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-          />
-        </div>
-        <div>
-          <label className="block text-sm font-medium text-slate-700">
-            Legacy ref
-          </label>
-          <input
-            name="legacy_ref"
-            autoComplete="off"
-            placeholder="Old system job id (optional)"
-            defaultValue={prefill?.legacy_ref ?? ""}
-            className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-          />
-          <p className="mt-1 text-xs text-slate-500">
-            Only for migrated jobs — searchable alongside the new job number
-            (#…) assigned automatically.
-          </p>
-        </div>
-      </div>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div>
-          <label className="block text-sm font-medium text-slate-700">
-            {labourLabel} charge
-          </label>
-          <input
-            name="labour_charge"
-            type="number"
-            step="0.01"
-            min="0"
-            placeholder="Leave blank if not priced yet"
-            defaultValue={
-              prefill?.labour_charge != null ? String(prefill.labour_charge) : ""
-            }
-            className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-          />
-        </div>
-        <div>
-          <label className="block text-sm font-medium text-slate-700">
-            Payment terms (days)
-          </label>
-          <input
-            name="payment_terms_days"
-            type="number"
-            min="0"
-            value={paymentTermsDays}
-            onChange={(e) => setPaymentTermsDays(e.target.value)}
-            className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-          />
-        </div>
-        <div>
-          <label className="block text-sm font-medium text-slate-700">
-            VAT rate (%)
-          </label>
-          <input
-            name="vat_rate"
-            type="number"
-            step="0.01"
-            min="0"
-            placeholder="Leave blank to use the default"
-            defaultValue={
-              prefill?.vat_rate != null ? String(prefill.vat_rate) : ""
-            }
-            className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-          />
-        </div>
-      </div>
-      <div>
-        <label className="block text-sm font-medium text-slate-700">
-          Line items ({labourLabel.toLowerCase()} & materials)
-        </label>
-        <p className="mt-1 text-xs text-slate-500">
-          Optional — use this instead of a single {labourLabel.toLowerCase()} charge above
-          when the job breaks down into separate priced items. Leave unit price blank for
-          anything you still need to price yourself.
-        </p>
-        <div className="mt-2 space-y-2">
-          {materials.map((m, idx) => (
-            <div key={idx} className="grid grid-cols-12 gap-2">
-              <input
-                className="col-span-6 rounded-md border border-slate-300 px-2 py-1.5 text-sm"
-                placeholder="Item"
-                value={m.description}
-                onChange={(e) =>
-                  setMaterials((list) =>
-                    list.map((row, i) =>
-                      i === idx ? { ...row, description: e.target.value } : row,
-                    ),
-                  )
-                }
-              />
-              <input
-                className="col-span-2 rounded-md border border-slate-300 px-2 py-1.5 text-sm"
-                placeholder="Qty"
-                type="number"
-                min="0"
-                step="0.01"
-                value={m.quantity}
-                onChange={(e) =>
-                  setMaterials((list) =>
-                    list.map((row, i) =>
-                      i === idx ? { ...row, quantity: e.target.value } : row,
-                    ),
-                  )
-                }
-              />
-              <input
-                className="col-span-3 rounded-md border border-slate-300 px-2 py-1.5 text-sm"
-                placeholder="Unit price"
-                type="number"
-                min="0"
-                step="0.01"
-                value={m.unit_price}
-                onChange={(e) =>
-                  setMaterials((list) =>
-                    list.map((row, i) =>
-                      i === idx ? { ...row, unit_price: e.target.value } : row,
-                    ),
-                  )
-                }
-              />
+          <div className="mt-2">
+            {isNewClient ? (
               <button
                 type="button"
-                className="col-span-1 rounded-md border border-red-200 bg-white px-2 text-red-700 hover:bg-red-50"
-                onClick={() =>
-                  setMaterials((list) => list.filter((_, i) => i !== idx))
-                }
-                title="Remove line"
+                className="text-sm font-medium text-slate-600 underline-offset-2 hover:underline"
+                onClick={() => {
+                  setIsNewClient(false);
+                  setClientQuery("");
+                }}
               >
-                ×
+                ← Search saved clients instead
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="text-sm font-medium text-slate-600 underline-offset-2 hover:underline"
+                onClick={() => {
+                  startNewClient();
+                  setClientQuery("");
+                }}
+              >
+                + Add a new client with full details
+              </button>
+            )}
+          </div>
+        </div>
+
+        {isNewClient && (
+          <div className="space-y-4 rounded-lg border border-slate-200 bg-slate-50/80 p-4">
+            <Field label="Company or customer name" required>
+              <input
+                name="new_company_name"
+                required
+                defaultValue={prefill?.new_company_name?.trim() ?? clientQuery}
+                className={inputCls}
+              />
+            </Field>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Phone">
+                <input
+                  name="new_contact_number"
+                  type="tel"
+                  defaultValue={prefill?.new_contact_number ?? ""}
+                  className={inputCls}
+                />
+              </Field>
+              <Field label="Email">
+                <input
+                  name="new_contact_email"
+                  type="email"
+                  defaultValue={prefill?.new_contact_email ?? ""}
+                  className={inputCls}
+                />
+              </Field>
+            </div>
+            <Collapsible
+              title="More client details"
+              hint="contact name, billing address, payment terms, notes"
+              defaultOpen={hasExtraClientDetail}
+            >
+              <div className="space-y-4">
+                <Field label="Contact name">
+                  <input
+                    name="new_contact_name"
+                    defaultValue={prefill?.new_contact_name ?? ""}
+                    className={inputCls}
+                  />
+                </Field>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field label="Billing address line 1">
+                    <input
+                      name="new_address1"
+                      defaultValue={prefill?.new_address1 ?? ""}
+                      className={inputCls}
+                    />
+                  </Field>
+                  <Field label="Billing address line 2">
+                    <input
+                      name="new_address2"
+                      defaultValue={prefill?.new_address2 ?? ""}
+                      className={inputCls}
+                    />
+                  </Field>
+                  <Field label="Town">
+                    <input
+                      name="new_town"
+                      defaultValue={prefill?.new_town ?? ""}
+                      className={inputCls}
+                    />
+                  </Field>
+                  <Field label="Postcode">
+                    <input
+                      name="new_postcode"
+                      defaultValue={prefill?.new_postcode ?? ""}
+                      className={inputCls}
+                    />
+                  </Field>
+                  <Field label="Payment terms (days)">
+                    <input
+                      name="new_payment_terms_days"
+                      type="number"
+                      min={0}
+                      defaultValue={
+                        prefill?.new_payment_terms_days != null
+                          ? String(prefill.new_payment_terms_days)
+                          : ""
+                      }
+                      className={inputCls}
+                    />
+                  </Field>
+                </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    id="new_default_vat_exempt"
+                    name="new_default_vat_exempt"
+                    type="checkbox"
+                    className="rounded border-slate-300"
+                  />
+                  <label
+                    htmlFor="new_default_vat_exempt"
+                    className="text-sm text-slate-700"
+                  >
+                    VAT exempt by default
+                  </label>
+                </div>
+                <Field label="Notes">
+                  <textarea
+                    name="new_notes"
+                    rows={2}
+                    defaultValue={prefill?.new_notes ?? ""}
+                    className={inputCls}
+                  />
+                </Field>
+              </div>
+            </Collapsible>
+          </div>
+        )}
+      </Step>
+
+      {/* 2 — What */}
+      <Step number={2} title="What needs doing?">
+        <Field label="Job title" required>
+          <input
+            name="title"
+            required
+            placeholder="e.g. Blocked drain at rear of property"
+            defaultValue={prefill?.title ?? ""}
+            className={inputCls}
+          />
+        </Field>
+        <Field
+          label="Details"
+          hint="Anything the engineer should know before arriving — access, problem reported, contact on site."
+        >
+          <textarea
+            name="description"
+            rows={4}
+            defaultValue={prefill?.description ?? ""}
+            className={inputCls}
+          />
+        </Field>
+      </Step>
+
+      {/* 3 — Where / when / who */}
+      <Step number={3} title="Where, when and who?">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Site address line 1">
+            <input
+              name="site_address1"
+              value={siteAddress1}
+              onChange={(e) => setSiteAddress1(e.target.value)}
+              className={inputCls}
+            />
+          </Field>
+          <Field label="Site address line 2">
+            <input
+              name="site_address2"
+              value={siteAddress2}
+              onChange={(e) => setSiteAddress2(e.target.value)}
+              className={inputCls}
+            />
+          </Field>
+          <Field label="Town">
+            <input
+              name="site_town"
+              value={siteTown}
+              onChange={(e) => setSiteTown(e.target.value)}
+              className={inputCls}
+            />
+          </Field>
+          <Field label="Postcode">
+            <input
+              name="site_postcode"
+              value={sitePostcode}
+              onChange={(e) => setSitePostcode(e.target.value)}
+              className={inputCls}
+            />
+          </Field>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Date">
+            <input
+              name="date_onsite"
+              type="date"
+              defaultValue={prefill?.date_onsite ?? ""}
+              className={inputCls}
+            />
+          </Field>
+          <Field label="Time">
+            <input
+              name="time_onsite"
+              type="time"
+              defaultValue={normalizeTimeOnsite(prefill?.time_onsite).value ?? ""}
+              className={inputCls}
+            />
+          </Field>
+        </div>
+        <Field label="Assign to engineer">
+          <select
+            name="assigned_engineer_membership_id"
+            value={engineerId}
+            onChange={(e) => setEngineerId(e.target.value)}
+            className={inputCls}
+          >
+            <option value="">Not assigned yet</option>
+            {engineers.map((u) => (
+              <option key={u.id} value={u.id}>
+                {u.name ?? u.id}
+              </option>
+            ))}
+          </select>
+        </Field>
+        {engineerId ? (
+          <p className="text-xs text-slate-500">
+            The job will appear on this engineer’s phone app as soon as it’s
+            created.
+          </p>
+        ) : (
+          <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900 ring-1 ring-amber-200">
+            Engineers only see jobs assigned to them in the mobile app. Until
+            you assign someone, this job won’t appear on any phone.
+          </p>
+        )}
+      </Step>
+
+      {/* 4 — Optional bits */}
+      <Step number={4} title="Pricing and references" optional>
+        <Collapsible
+          title="Add pricing now"
+          hint="optional — you can price the job later, once the work is done"
+          defaultOpen={hasPricingPrefill}
+        >
+          <div className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label={`${labourLabel} charge (£)`}>
+                <input
+                  name="labour_charge"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  placeholder="Leave blank if not priced yet"
+                  defaultValue={
+                    prefill?.labour_charge != null
+                      ? String(prefill.labour_charge)
+                      : ""
+                  }
+                  className={inputCls}
+                />
+              </Field>
+              <Field label="VAT rate (%)">
+                <input
+                  name="vat_rate"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  placeholder="Blank = your default rate"
+                  defaultValue={
+                    prefill?.vat_rate != null ? String(prefill.vat_rate) : ""
+                  }
+                  className={inputCls}
+                />
+              </Field>
+              <Field label="Payment terms (days)">
+                <input
+                  name="payment_terms_days"
+                  type="number"
+                  min="0"
+                  value={paymentTermsDays}
+                  onChange={(e) => setPaymentTermsDays(e.target.value)}
+                  className={inputCls}
+                />
+              </Field>
+            </div>
+            <div>
+              <p className="text-sm font-medium text-slate-700">
+                Itemised lines
+              </p>
+              <p className="mt-0.5 text-xs text-slate-500">
+                Only if the job is made up of separate priced items. Leave
+                the unit price blank for anything you still need to price.
+              </p>
+              <div className="mt-2 space-y-2">
+                {materials.map((m, idx) => (
+                  <div key={idx} className="grid grid-cols-12 gap-2">
+                    <input
+                      className="col-span-6 rounded-md border border-slate-300 px-2 py-1.5 text-sm"
+                      placeholder="Item"
+                      aria-label="Item"
+                      value={m.description}
+                      onChange={(e) =>
+                        setMaterials((list) =>
+                          list.map((row, i) =>
+                            i === idx
+                              ? { ...row, description: e.target.value }
+                              : row,
+                          ),
+                        )
+                      }
+                    />
+                    <input
+                      className="col-span-2 rounded-md border border-slate-300 px-2 py-1.5 text-sm"
+                      placeholder="Qty"
+                      aria-label="Quantity"
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={m.quantity}
+                      onChange={(e) =>
+                        setMaterials((list) =>
+                          list.map((row, i) =>
+                            i === idx
+                              ? { ...row, quantity: e.target.value }
+                              : row,
+                          ),
+                        )
+                      }
+                    />
+                    <input
+                      className="col-span-3 rounded-md border border-slate-300 px-2 py-1.5 text-sm"
+                      placeholder="Unit price"
+                      aria-label="Unit price"
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={m.unit_price}
+                      onChange={(e) =>
+                        setMaterials((list) =>
+                          list.map((row, i) =>
+                            i === idx
+                              ? { ...row, unit_price: e.target.value }
+                              : row,
+                          ),
+                        )
+                      }
+                    />
+                    <button
+                      type="button"
+                      className="col-span-1 rounded-md border border-red-200 bg-white px-2 text-red-700 hover:bg-red-50"
+                      onClick={() =>
+                        setMaterials((list) => list.filter((_, i) => i !== idx))
+                      }
+                      title="Remove line"
+                      aria-label="Remove line"
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
+              </div>
+              <button
+                type="button"
+                className="mt-2 rounded-md border border-slate-300 px-2 py-1 text-xs hover:bg-slate-100"
+                onClick={() =>
+                  setMaterials((list) => [
+                    ...list,
+                    { description: "", quantity: "1", unit_price: "" },
+                  ])
+                }
+              >
+                + Add line
               </button>
             </div>
-          ))}
-        </div>
-        <button
-          type="button"
-          className="mt-2 rounded-md border border-slate-300 px-2 py-1 text-xs hover:bg-slate-100"
-          onClick={() =>
-            setMaterials((list) => [
-              ...list,
-              { description: "", quantity: "1", unit_price: "" },
-            ])
-          }
+          </div>
+        </Collapsible>
+
+        <Collapsible
+          title="Client PO number / old job number"
+          hint="optional"
+          defaultOpen={hasReferencePrefill}
         >
-          + Add line
-        </button>
-      </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Client PO number">
+              <input
+                name="custom_po_number"
+                autoComplete="off"
+                placeholder="Client purchase order"
+                defaultValue={prefill?.custom_po_number ?? ""}
+                className={inputCls}
+              />
+            </Field>
+            <Field
+              label="Old system job number"
+              hint="Only for jobs moved over from another system. A new job number is always assigned automatically."
+            >
+              <input
+                name="legacy_ref"
+                autoComplete="off"
+                defaultValue={prefill?.legacy_ref ?? ""}
+                className={inputCls}
+              />
+            </Field>
+          </div>
+        </Collapsible>
+      </Step>
+
       {error && (
         <p className="text-sm text-red-600" role="alert">
           {error}
@@ -860,11 +824,92 @@ export function NewJobForm({
         <button
           type="submit"
           disabled={pending}
-          className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-60"
+          className="rounded-md bg-slate-900 px-5 py-2.5 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-60"
         >
           {pending ? "Creating job…" : "Create job"}
         </button>
       </div>
     </form>
+  );
+}
+
+const inputCls =
+  "mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm";
+
+function Step({
+  number,
+  title,
+  optional = false,
+  children,
+}: {
+  number: number;
+  title: string;
+  optional?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="space-y-4">
+      <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900">
+        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-slate-900 text-xs font-semibold text-white">
+          {number}
+        </span>
+        {title}
+        {optional ? (
+          <span className="text-xs font-normal text-slate-500">(optional)</span>
+        ) : null}
+      </h2>
+      <div className="space-y-4 pl-8">{children}</div>
+    </section>
+  );
+}
+
+function Field({
+  label,
+  hint,
+  required = false,
+  children,
+}: {
+  label: string;
+  hint?: string;
+  required?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <div>
+      <label className="block text-sm font-medium text-slate-700">
+        {label}
+        {required ? <span className="text-red-600"> *</span> : null}
+      </label>
+      {hint ? <p className="mt-0.5 text-xs text-slate-500">{hint}</p> : null}
+      {children}
+    </div>
+  );
+}
+
+function Collapsible({
+  title,
+  hint,
+  defaultOpen,
+  children,
+}: {
+  title: string;
+  hint?: string;
+  defaultOpen: boolean;
+  children: React.ReactNode;
+}) {
+  // Closed <details> content stays in the DOM, so these inputs still submit.
+  return (
+    <details
+      open={defaultOpen}
+      className="rounded-lg border border-slate-200 bg-white px-4 py-3"
+    >
+      <summary className="cursor-pointer text-sm font-medium text-slate-800">
+        {title}
+        {hint ? (
+          <span className="ml-2 text-xs font-normal text-slate-500">{hint}</span>
+        ) : null}
+      </summary>
+      <div className="mt-4">{children}</div>
+    </details>
   );
 }

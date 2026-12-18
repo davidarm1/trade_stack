@@ -157,3 +157,15 @@ export function rejectForeignTenantId(
   }
   return null;
 }
+
+/**
+ * 403 unless the session role is one of `allowed`. Use on API routes that write
+ * (viewers are read-only; RLS enforces the same rule underneath).
+ */
+export function rejectUnlessRole(
+  role: UserRole | null,
+  allowed: readonly UserRole[],
+): NextResponse | null {
+  if (role && allowed.includes(role)) return null;
+  return NextResponse.json({ error: "Insufficient permissions" }, { status: 403 });
+}

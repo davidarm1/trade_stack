@@ -5,6 +5,7 @@ import { Redis } from "@upstash/redis";
 import { getSessionTenantOrError } from "@/lib/api-auth";
 import { logAuditEvent } from "@/lib/audit";
 import { createServiceRoleClient } from "@/lib/supabase/admin";
+import { isDemoTenant } from "@/lib/demo-tenant";
 
 export const runtime = "nodejs";
 
@@ -159,11 +160,16 @@ export async function POST(request: Request) {
 
   if (error) return json({ error: error.message }, { status: 500 });
   if (!row) return invalidToken(request, token, "not_found");
-  if (row.revoked_at || row.used_at) {
+  // Demo company tokens are reusable so store reviewers can reinstall and retry.
+  const demo = isDemoTenant(tenantId);
+  if (row.revoked_at || (row.used_at && !demo)) {
     return invalidToken(request, token, row.revoked_at ? "revoked" : "used");
   }
   if (row.expires_at && new Date(row.expires_at).getTime() < Date.now()) {
     return invalidToken(request, token, "expired");
+  }
+  if (demo) {
+    return json({ success: true });
   }
 
   const { data: redeemed, error: updErr } = await supabase
@@ -229,7 +235,8 @@ async function redeemTokenForMobileSession(token: string, request: Request) {
   }
 
   if (!match) return invalidToken(request, token, "not_found");
-  if (match.revoked_at || match.used_at) {
+  const demo = isDemoTenant(match.tenant_id);
+  if (match.revoked_at || (match.used_at && !demo)) {
     return invalidToken(request, token, match.revoked_at ? "revoked" : "used");
   }
   if (match.expires_at && new Date(match.expires_at).getTime() < Date.now()) {
@@ -244,18 +251,20 @@ async function redeemTokenForMobileSession(token: string, request: Request) {
     .maybeSingle();
   if (profileError) return json({ error: profileError.message }, { status: 500 });
   if (!profile?.email) return invalidToken(request, token, "missing_profile_email");
-  const { data: redeemed, error: updErr } = await admin
-    .from("mobile_access_tokens")
-    .update({ used_at: nowIso })
-    .eq("id", match.id)
-    .eq("tenant_id", match.tenant_id)
-    .eq("user_id", match.user_id)
-    .is("revoked_at", null)
-    .is("used_at", null)
-    .select("id")
-    .maybeSingle();
-  if (updErr) return json({ error: updErr.message }, { status: 500 });
-  if (!redeemed) return invalidToken(request, token, "already_redeemed");
+  if (!demo) {
+    const { data: redeemed, error: updErr } = await admin
+      .from("mobile_access_tokens")
+      .update({ used_at: nowIso })
+      .eq("id", match.id)
+      .eq("tenant_id", match.tenant_id)
+      .eq("user_id", match.user_id)
+      .is("revoked_at", null)
+      .is("used_at", null)
+      .select("id")
+      .maybeSingle();
+    if (updErr) return json({ error: updErr.message }, { status: 500 });
+    if (!redeemed) return invalidToken(request, token, "already_redeemed");
+  }
 
   const { data: link, error: linkError } = await admin.auth.admin.generateLink({
     type: "magiclink",

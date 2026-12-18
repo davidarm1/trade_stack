@@ -102,6 +102,7 @@ function ResetPasswordForm() {
     }
 
     autoResumeAttemptedRef.current = true;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- clears the error before resuming the pending password update
     setFormError(null);
     void updatePassword(pendingPassword);
   }, [checking, canReset, pending]);

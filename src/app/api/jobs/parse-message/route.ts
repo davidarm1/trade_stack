@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import OpenAI from "openai";
-import { getSessionTenantOrError } from "@/lib/api-auth";
+import { getSessionTenantOrError, rejectUnlessRole } from "@/lib/api-auth";
 import { recordAiUsage } from "@/lib/ai-usage";
 import { normalizeCurrencyCode } from "@/lib/format-currency";
 import {
@@ -382,6 +382,10 @@ function toPrefill(obj: Record<string, unknown>): JobAiPrefill {
 export async function POST(request: Request) {
   const session = await getSessionTenantOrError();
   if (!session.ok) return session.response;
+  {
+    const denied = rejectUnlessRole(session.role, ["owner", "office"]);
+    if (denied) return denied;
+  }
 
   const { supabase, tenantId } = session;
 

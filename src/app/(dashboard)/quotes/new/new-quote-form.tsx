@@ -68,6 +68,7 @@ export function NewQuoteForm({ currencyCode }: { currencyCode: string }) {
 
   useEffect(() => {
     if (debouncedQuery.trim().length < 2) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- clears stale client-search results when the query is too short
       setSuggestions([]);
       setSuggestionsLoading(false);
       return;
@@ -115,6 +116,7 @@ export function NewQuoteForm({ currencyCode }: { currencyCode: string }) {
 
   useEffect(() => {
     if (!prefill) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- clears stale client-search results when the query is too short
     setCustomerName(prefill.customer_name ?? "");
     setCustomerEmail(prefill.customer_email ?? "");
     setCustomerPhone(prefill.customer_phone ?? "");

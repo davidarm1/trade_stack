@@ -124,6 +124,7 @@ export function TeamMembersBoard({
   const [toast, setToast] = useState<Toast | null>(null);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- re-syncs rows when the members prop changes
     setRows(members);
   }, [members]);
 

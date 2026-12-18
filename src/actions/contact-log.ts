@@ -1,7 +1,7 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
-import { getTenantContext } from "@/lib/tenant";
+import { getTenantContext, OFFICE_ROLES, requireTenantRole } from "@/lib/tenant";
 import { revalidatePath } from "next/cache";
 
 export type ContactMethod = "phone" | "email" | "sms" | "in_person" | "letter" | "other";
@@ -30,7 +30,7 @@ export async function logFollowUp(data: {
   outcome?: string | null;
   nextActionDate?: string | null;
 }): Promise<{ error: string | null }> {
-  const ctx = await getTenantContext();
+  const ctx = await requireTenantRole(OFFICE_ROLES);
   if (!ctx.success) return { error: ctx.error };
   const supabase = await createClient();
 

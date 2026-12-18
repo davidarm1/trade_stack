@@ -1,3 +1,4 @@
+import { invoiceNumberFor } from "@/lib/invoice-number";
 import { NextResponse } from "next/server";
 import { PDFDocument, PDFFont, PDFPage, StandardFonts, rgb } from "pdf-lib";
 import { getSessionTenantOrError } from "@/lib/api-auth";
@@ -206,7 +207,7 @@ export async function GET(
   const jobRef =
     formatJobRefFormal(job.job_number as number | null | undefined) ||
     `JOB-${String(job.id).slice(0, 8)}`;
-  const invoiceNumber = text(job.custom_invoice_number ?? `${jobRef}-INV`);
+  const invoiceNumber = invoiceNumberFor(job);
   const vatRate = vatRegistered ? toNumber(job.vat_rate ?? settings.default_vat_rate, 0) : 0;
 
   const subtotal = toNumber(job.subtotal, 0);

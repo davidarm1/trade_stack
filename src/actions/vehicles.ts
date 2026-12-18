@@ -1,7 +1,7 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
-import { getTenantContext } from "@/lib/tenant";
+import { FIELD_ROLES, getTenantContext, OFFICE_ROLES, requireTenantRole } from "@/lib/tenant";
 import { revalidatePath } from "next/cache";
 import type { Vehicle, VehicleMaintenanceLogEntry } from "@/types/database";
 
@@ -42,7 +42,7 @@ export async function getVehicle(id: string) {
 }
 
 export async function createVehicle(data: VehicleInsert) {
-  const ctx = await getTenantContext();
+  const ctx = await requireTenantRole(OFFICE_ROLES);
   if (!ctx.success) return { data: null, error: ctx.error };
   const supabase = await createClient();
 
@@ -58,7 +58,7 @@ export async function createVehicle(data: VehicleInsert) {
 }
 
 export async function updateVehicle(id: string, data: VehicleInsert) {
-  const ctx = await getTenantContext();
+  const ctx = await requireTenantRole(OFFICE_ROLES);
   if (!ctx.success) return { data: null, error: ctx.error };
   const supabase = await createClient();
 
@@ -98,7 +98,7 @@ export async function addMaintenanceLogEntry(args: {
   description: string;
   cost?: number | null;
 }) {
-  const ctx = await getTenantContext();
+  const ctx = await requireTenantRole(FIELD_ROLES);
   if (!ctx.success) return { data: null, error: ctx.error };
   const supabase = await createClient();
 

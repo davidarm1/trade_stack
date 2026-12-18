@@ -1,3 +1,6 @@
+import Link from "next/link";
+import { getCurrentUserRole } from "@/lib/tenant";
+import { ApproveTimesheetButton } from "./approve-button";
 import { Suspense } from "react";
 import { getTimesheets } from "@/actions/timesheets";
 import { getTeamMembersWithMembershipIds } from "@/actions/team";
@@ -27,6 +30,8 @@ export default async function TimesheetsPage({
   }
 
   const userOptions = team.data ?? [];
+  const role = await getCurrentUserRole();
+  const canApprove = role === "owner" || role === "office";
 
   return (
     <div>
@@ -63,6 +68,12 @@ export default async function TimesheetsPage({
                 Minutes
               </th>
               <th className="px-4 py-3 text-left font-medium text-slate-700">
+                Travel (hrs)
+              </th>
+              <th className="px-4 py-3 text-left font-medium text-slate-700">
+                Job
+              </th>
+              <th className="px-4 py-3 text-left font-medium text-slate-700">
                 Status
               </th>
             </tr>
@@ -71,7 +82,7 @@ export default async function TimesheetsPage({
             {(rows ?? []).length === 0 ? (
               <tr>
                 <td
-                  colSpan={6}
+                  colSpan={8}
                   className="px-4 py-8 text-center text-slate-500"
                 >
                   No timesheet rows.
@@ -86,6 +97,8 @@ export default async function TimesheetsPage({
                   start_time?: string | null;
                   end_time?: string | null;
                   duration_minutes?: number | null;
+                  travel_hours?: number | null;
+                  job_id?: string | null;
                   status?: string | null;
                 }) => (
                   <tr key={t.id} className="hover:bg-slate-50">
@@ -108,8 +121,20 @@ export default async function TimesheetsPage({
                     <td className="px-4 py-3 tabular-nums text-slate-700">
                       {t.duration_minutes ?? "—"}
                     </td>
+                    <td className="px-4 py-3 tabular-nums text-slate-700">
+                      {t.travel_hours ?? "—"}
+                    </td>
                     <td className="px-4 py-3 text-slate-700">
-                      {t.status ?? "—"}
+                      {t.job_id ? (
+                        <Link href={`/jobs/${t.job_id}`} className="underline">View</Link>
+                      ) : "—"}
+                    </td>
+                    <td className="px-4 py-3 text-slate-700">
+                      {canApprove && t.status === "pending" ? (
+                        <ApproveTimesheetButton id={t.id} />
+                      ) : (
+                        t.status ?? "—"
+                      )}
                     </td>
                   </tr>
                 ),

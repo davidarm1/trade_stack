@@ -1,3 +1,4 @@
+import { invoiceNumberFor } from "@/lib/invoice-number";
 import { PDFDocument, PDFFont, PDFPage, StandardFonts, rgb } from "pdf-lib";
 import { resolveBrandingFromSettings } from "@/lib/branding-settings";
 import { fetchLogoBytes } from "@/lib/fetch-logo-bytes";
@@ -180,8 +181,7 @@ export async function buildStoredInvoicePdf(args: {
     .filter(Boolean);
 
   const currency = String(tenant?.currency || "GBP").toUpperCase();
-  const invoiceNumber =
-    String(job.custom_invoice_number || `INV-${String(job.id).slice(0, 8)}-v${versionNo}`).trim();
+  const invoiceNumber = invoiceNumberFor(job, versionNo);
   const fileName = `${invoiceNumber.replace(/[^\w-]+/g, "_")}.pdf`;
   const invoiceDate = new Date();
   const dueDate =
@@ -411,7 +411,10 @@ export async function buildStoredInvoicePdf(args: {
 
   const subtotal = Number(job.subtotal ?? 0);
   const vatAmount = Number(job.vat_amount ?? 0);
-  const total = Number(job.total_inc_vat ?? subtotal + vatAmount);
+  // Same rule as the preview: no VAT in the total unless VAT registered.
+  const total = String(tenant?.vat_number ?? "").trim()
+    ? Number(job.total_inc_vat ?? subtotal + vatAmount)
+    : subtotal;
   y = rowY - 18;
   drawRight({
     page,

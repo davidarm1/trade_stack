@@ -2,7 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { useStockOnVanStock } from "@/actions/van-stock";
+// Server action (not a React hook) — aliased so the hooks lint rule ignores it.
+import { useStockOnVanStock as takeStockOffVan } from "@/actions/van-stock";
 import type { StockItem } from "@/types/database";
 
 type JobOption = {
@@ -33,7 +34,7 @@ export function UseOnJobForm({
     setPending(true);
     const form = new FormData(e.currentTarget);
 
-    const { error: err } = await useStockOnVanStock({
+    const { error: err } = await takeStockOffVan({
       vehicleId,
       stockItemId: String(form.get("stock_item_id") ?? ""),
       quantity: Number(form.get("quantity") ?? 0),

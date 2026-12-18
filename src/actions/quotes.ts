@@ -2,8 +2,8 @@
 
 import { createClient as createClientRecord } from "@/actions/clients";
 import { createClient } from "@/lib/supabase/server";
-import { allocateNextJobNumber } from "@/actions/jobs";
-import { getTenantContext } from "@/lib/tenant";
+import { createJob } from "@/actions/jobs";
+import { getTenantContext, requireTenantRole } from "@/lib/tenant";
 import { revalidatePath } from "next/cache";
 import type { Quote } from "@/types/database";
 
@@ -12,7 +12,7 @@ type QuoteInsert = Partial<
 >;
 
 export async function createQuote(data: QuoteInsert) {
-  const ctx = await getTenantContext();
+  const ctx = await requireTenantRole();
   if (!ctx.success) return { data: null, error: ctx.error };
   const supabase = await createClient();
 
@@ -46,7 +46,7 @@ export async function createQuote(data: QuoteInsert) {
 }
 
 export async function convertQuoteToJob(quoteId: string) {
-  const ctx = await getTenantContext();
+  const ctx = await requireTenantRole();
   if (!ctx.success) return { data: null, error: ctx.error };
   const supabase = await createClient();
 
@@ -71,7 +71,19 @@ export async function convertQuoteToJob(quoteId: string) {
     const titleTrim = String(q.title ?? "").trim();
     const company = (nameTrim || titleTrim || "Customer").slice(0, 200);
 
-    const ins = await createClientRecord({
+    const { data: match } = await supabase
+      .from("clients")
+      .select("id")
+      .eq("tenant_id", ctx.tenantId)
+      .is("deleted_at", null)
+      .ilike("company_name", company.replace(/[\\%_]/g, "\\$&"))
+      .limit(1);
+    // Reuse a client of the same name rather than creating a duplicate.
+    const existing = match?.[0]
+      ? { data: match[0], error: null }
+      : null;
+
+    const ins = existing ?? await createClientRecord({
       company_name: company,
       contact_name: nameTrim || null,
       contact_email: String(q.customer_email ?? "").trim() || null,
@@ -108,38 +120,56 @@ export async function convertQuoteToJob(quoteId: string) {
       .eq("tenant_id", ctx.tenantId);
   }
 
-  const { jobNumber, error: allocErr } = await allocateNextJobNumber();
-  if (allocErr || jobNumber == null) {
-    return { data: null, error: allocErr ?? "Could not allocate job number" };
+  // Claim the quote in one conditional update, so a double click or a second
+  // tab cannot create a second job.
+  const { data: claimed, error: claimErr } = await supabase
+    .from("quotes")
+    .update({ status: "booked", updated_at: new Date().toISOString() })
+    .eq("id", quoteId)
+    .eq("tenant_id", ctx.tenantId)
+    .is("booked_job_id", null)
+    .or("status.is.null,status.neq.booked")
+    .select("id");
+  if (claimErr) return { data: null, error: claimErr.message };
+  if (!claimed?.length) {
+    return { data: null, error: "This quote is already converted to a job." };
   }
 
-  const { data: job, error: jErr } = await supabase
-    .from("jobs")
-    .insert({
-      tenant_id: ctx.tenantId,
-      client_id: clientId,
-      title: quote.title,
-      description: quote.description,
-      status: "open",
-      source_quote_id: quoteId,
-      created_by_id: ctx.userId,
-      created_by_membership_id: ctx.membershipId ?? null,
-      job_number: jobNumber,
-    })
-    .select()
-    .single();
+  // createJob handles job number, VAT rate, engineer columns and totals.
+  // The quoted price is carried over as the labour charge (before VAT).
+  const { data: job, error: jErr } = await createJob({
+    client_id: clientId,
+    title: q.title,
+    description: q.description,
+    status: "open",
+    source_quote_id: quoteId,
+    labour_charge: q.price ?? 0,
+    assigned_engineer_membership_id: q.assigned_engineer_membership_id ?? null,
+    site_address1: q.address1 ?? null,
+    site_address2: q.address2 ?? null,
+    site_town: q.town ?? null,
+    site_postcode: q.postcode ?? null,
+  });
 
-  if (jErr) return { data: null, error: jErr.message };
+  if (jErr || !job) {
+    // Release the claim so the quote can be converted again.
+    await supabase
+      .from("quotes")
+      .update({ status: q.status })
+      .eq("id", quoteId)
+      .eq("tenant_id", ctx.tenantId);
+    return { data: null, error: jErr ?? "Could not create the job" };
+  }
 
-  await supabase
+  const { error: linkErr } = await supabase
     .from("quotes")
     .update({
       booked_job_id: job.id,
-      status: "booked",
       updated_at: new Date().toISOString(),
     })
     .eq("id", quoteId)
     .eq("tenant_id", ctx.tenantId);
+  if (linkErr) return { data: null, error: `Job created, but the quote was not linked: ${linkErr.message}` };
 
   revalidatePath("/quotes");
   revalidatePath("/jobs");
@@ -184,7 +214,7 @@ export async function getQuote(quoteId: string) {
 }
 
 export async function updateQuote(quoteId: string, data: QuoteInsert) {
-  const ctx = await getTenantContext();
+  const ctx = await requireTenantRole();
   if (!ctx.success) return { error: ctx.error };
   const supabase = await createClient();
 
@@ -204,7 +234,7 @@ export async function updateQuote(quoteId: string, data: QuoteInsert) {
 }
 
 export async function softDeleteQuote(quoteId: string) {
-  const ctx = await getTenantContext();
+  const ctx = await requireTenantRole();
   if (!ctx.success) return { error: ctx.error };
   const supabase = await createClient();
 

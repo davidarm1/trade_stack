@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createServiceRoleClient } from "@/lib/supabase/admin";
 import { getTenantContext } from "@/lib/tenant";
 import { logAuditEvent } from "@/lib/audit";
+import { isDemoTenant } from "@/lib/demo-tenant";
 import { revalidatePath } from "next/cache";
 import { ALL_TEAM_ROLES, INVITABLE_ROLES } from "@/lib/team-roles";
 import { buildAuthConfirmUrl } from "@/lib/auth-links";
@@ -232,8 +233,8 @@ async function requireTeamManagerAccess(): Promise<{
     return { ok: false, error: "Your access to this company is not currently active." };
   }
   const role = membership.role as UserRole;
-  if (role !== "owner" && role !== "office") {
-    return { ok: false, error: "Only owners and office staff can manage team access." };
+  if (role !== "owner") {
+    return { ok: false, error: "Only owners can manage staff and roles." };
   }
 
   return {
@@ -979,7 +980,11 @@ export async function generateMobileAccessToken(userId: string) {
   if (!target) return { data: null, error: "User not found." };
 
   const nowIso = new Date().toISOString();
-  const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+  // Real companies: 24h. The demo company's token must outlast store review.
+  const lifetimeMs = isDemoTenant(actor.tenantId)
+    ? 10 * 365 * 24 * 60 * 60 * 1000
+    : 24 * 60 * 60 * 1000;
+  const expiresAt = new Date(Date.now() + lifetimeMs).toISOString();
   await supabase
     .from("mobile_access_tokens")
     .update({ revoked_at: nowIso })

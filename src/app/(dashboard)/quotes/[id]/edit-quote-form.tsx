@@ -75,6 +75,7 @@ export function EditQuoteForm({
 
   useEffect(() => {
     if (debouncedQuery.trim().length < 2) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- clears stale client-search results when the query is too short
       setSuggestions([]);
       setSuggestionsLoading(false);
       return;

@@ -4,6 +4,8 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import {
   applyTravelPayToWage,
+  approveWage,
+  rejectWage,
   getApprovedTravelHours,
 } from "@/actions/wages";
 import { formatCurrency } from "@/lib/format-currency";
@@ -40,6 +42,16 @@ export function WageRow({
   const [notice, setNotice] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
   const [applying, setApplying] = useState(false);
+
+  async function decide(decision: "approve" | "reject") {
+    const reason = decision === "reject" ? window.prompt("Reason for rejecting?")?.trim() : "";
+    if (decision === "reject" && !reason) return;
+    setNotice(null);
+    const { error: err } =
+      decision === "approve" ? await approveWage(wage.id) : await rejectWage(wage.id, reason!);
+    if (err) setNotice(err);
+    else router.refresh();
+  }
 
   async function checkHours() {
     if (!wage.membership_id || !periodFrom || !periodTo) return;
@@ -100,6 +112,16 @@ export function WageRow({
         </td>
         <td className="px-4 py-3">
           <ApprovalBadge status={wage.approval_status} />
+          {wage.approval_status !== "approved" ? (
+            <button type="button" onClick={() => void decide("approve")} className="ml-3 text-sm font-medium text-emerald-700 underline">
+              Approve
+            </button>
+          ) : null}
+          {wage.approval_status !== "approved" && wage.approval_status !== "rejected" ? (
+            <button type="button" onClick={() => void decide("reject")} className="ml-3 text-sm font-medium text-red-700 underline">
+              Reject
+            </button>
+          ) : null}
         </td>
         <td className="px-4 py-3">
           <button

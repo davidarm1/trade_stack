@@ -74,6 +74,25 @@ export function EditTeamMemberDialog({
   });
   const roleOptions: UserRole[] = ALL_TEAM_ROLES;
 
+  async function reloadMobileTokens() {
+    const { data, error: err } = await listMobileAccessTokens(member.id);
+    if (err) {
+      setTokenError(err);
+      return;
+    }
+    setMobileTokens((data ?? []) as MobileTokenRow[]);
+  }
+
+  useEffect(() => {
+    if (!open) return;
+    // Clear any token shown from a previous opening before loading afresh.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset on open
+    setPlainToken(null);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset on open
+    setTokenError(null);
+    void reloadMobileTokens();
+  }, [open, member.id]);
+
   if (!editPermission.allowed) {
     return (
       <button
@@ -86,22 +105,6 @@ export function EditTeamMemberDialog({
       </button>
     );
   }
-
-  async function reloadMobileTokens() {
-    const { data, error: err } = await listMobileAccessTokens(member.id);
-    if (err) {
-      setTokenError(err);
-      return;
-    }
-    setMobileTokens((data ?? []) as MobileTokenRow[]);
-  }
-
-  useEffect(() => {
-    if (!open) return;
-    setPlainToken(null);
-    setTokenError(null);
-    void reloadMobileTokens();
-  }, [open, member.id]);
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();

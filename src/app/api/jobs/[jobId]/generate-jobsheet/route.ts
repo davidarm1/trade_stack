@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { PDFArray, PDFDocument, PDFFont, PDFImage, PDFName, PDFPage, PDFString, StandardFonts, rgb } from "pdf-lib";
 import {
   getSessionTenantOrError,
+  rejectUnlessRole,
   rejectForeignTenantId,
 } from "@/lib/api-auth";
 import { uploadToB2, getSignedDownloadUrl } from "@/lib/b2";
@@ -729,6 +730,10 @@ export async function POST(
 ) {
   const session = await getSessionTenantOrError();
   if (!session.ok) return session.response;
+  {
+    const denied = rejectUnlessRole(session.role, ["owner", "office", "engineer"]);
+    if (denied) return denied;
+  }
 
   let bodyTenantId: string | undefined;
   try {

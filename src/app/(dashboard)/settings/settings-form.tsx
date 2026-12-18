@@ -59,6 +59,7 @@ export function SettingsForm({
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [saved, setSaved] = useState(false);
   const [logoBusy, setLogoBusy] = useState(false);
   const [logoError, setLogoError] = useState<string | null>(null);
   const [logoBust, setLogoBust] = useState(0);
@@ -75,6 +76,7 @@ export function SettingsForm({
 
   useEffect(() => {
     const r = resolveBrandingFromSettings(keyValues);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- re-syncs form state when the saved settings prop changes
     setShowNameBranding(r.showName);
     setShowLogoBranding(r.showLogo);
   }, [
@@ -84,6 +86,7 @@ export function SettingsForm({
   ]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- re-syncs form state when the saved settings prop changes
     setVatRegistered(
       Boolean(String(tenant?.vat_number ?? "").trim()) || Number(tenant?.default_vat_rate ?? 0) > 0,
     );
@@ -173,6 +176,7 @@ export function SettingsForm({
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError(null);
+    setSaved(false);
     setPending(true);
     const form = new FormData(e.currentTarget);
 
@@ -246,7 +250,10 @@ export function SettingsForm({
 
     setPending(false);
     if (pricingErr) setError(pricingErr);
-    else router.refresh();
+    else {
+      setSaved(true);
+      router.refresh();
+    }
   }
 
   return (
@@ -441,6 +448,11 @@ export function SettingsForm({
               defaultValue={tenant?.default_payment_terms_days ?? ""}
               className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
             />
+            {tenant?.default_payment_terms_days == null ? (
+              <p className="mt-1 text-xs text-amber-700">
+                Not set: invoices without their own terms will never show as overdue.
+              </p>
+            ) : null}
           </div>
           <div>
             <label className="block text-sm font-medium text-slate-700">Payment terms options (days)</label>
@@ -625,6 +637,7 @@ export function SettingsForm({
           {error}
         </p>
       )}
+      {saved ? <p className="text-sm text-emerald-700">Settings saved.</p> : null}
       <button
         type="submit"
         disabled={pending}

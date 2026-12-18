@@ -1,3 +1,7 @@
+import { RecordPayment } from "./record-payment";
+import { balanceDue } from "@/lib/payment-balance";
+import { fetchJobMargins } from "@/lib/job-margins-fetch";
+import { createClient } from "@/lib/supabase/server";
 import { formatTimeOnsite } from "@/lib/time-onsite";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -111,6 +115,25 @@ export default async function Page({
   const userRole = await getDashboardUserRole();
   const canCompleteWithoutSignature = userRole === "owner" || userRole === "office";
   const { job, materials, completion, images, receipts } = data;
+
+  const moneyJob = job as {
+    id: string; tenant_id: string;
+    subtotal?: number | null; total_inc_vat?: number | null;
+  };
+  const supabaseForMoney = await createClient();
+  const { data: paymentRows } = await supabaseForMoney
+    .from("job_payments")
+    .select("amount_minor")
+    .eq("job_id", moneyJob.id);
+  const balance = balanceDue(
+    moneyJob.total_inc_vat ?? moneyJob.subtotal,
+    (paymentRows ?? []).map((p) => Number(p.amount_minor) / 100),
+  );
+  const margin = canCompleteWithoutSignature
+    ? await fetchJobMargins(supabaseForMoney, moneyJob.tenant_id, [moneyJob])
+        .then((m) => m.get(moneyJob.id))
+        .catch(() => undefined)
+    : undefined;
   const j = job as Record<string, unknown> & {
     id: string;
     client_id?: string | null;
@@ -272,6 +295,29 @@ export default async function Page({
           engineers={engineers}
         />
       </div>
+
+      {canCompleteWithoutSignature && j.invoice_sent_at && !j.invoice_paid_at && balance > 0 ? (
+        <RecordPayment jobId={j.id} balance={balance} />
+      ) : null}
+      {margin ? (
+        <section className="mt-4 rounded-lg border border-slate-200 bg-white p-4 text-sm shadow-sm">
+          <h2 className="font-semibold text-slate-900">Margin (before VAT)</h2>
+          <p className="mt-1 text-slate-700">
+            Charged {formatCurrency(Number(j.subtotal ?? 0), currencyCode)} · Materials{" "}
+            {formatCurrency(margin.materials, currencyCode)} · Labour {formatCurrency(margin.labour, currencyCode)} ·
+            Stock {formatCurrency(margin.stock, currencyCode)} ·{" "}
+            <strong>
+              Margin {formatCurrency(margin.margin, currencyCode)}
+              {margin.percent != null ? ` (${margin.percent.toFixed(0)}%)` : ""}
+            </strong>
+          </p>
+          {margin.missing > 0 ? (
+            <p className="mt-1 text-xs text-amber-700">
+              {margin.missing} cost{margin.missing === 1 ? "" : "s"} left out: no hourly rate or stock unit cost set.
+            </p>
+          ) : null}
+        </section>
+      ) : null}
 
       <div className="mt-8 grid gap-6 lg:grid-cols-2">
         <div className="space-y-6">
