@@ -4,6 +4,7 @@ import type { UserRole } from "@/types/database";
 export const NAV_HREFS_BY_ROLE: Record<UserRole, readonly string[]> = {
   owner: [
     "/account/security",
+    "/support",
     "/dashboard",
     "/collections",
     "/jobs",
@@ -22,6 +23,7 @@ export const NAV_HREFS_BY_ROLE: Record<UserRole, readonly string[]> = {
   ],
   office: [
     "/account/security",
+    "/support",
     "/dashboard",
     "/collections",
     "/jobs",
@@ -39,6 +41,7 @@ export const NAV_HREFS_BY_ROLE: Record<UserRole, readonly string[]> = {
   engineer: [],
   viewer: [
     "/account/security",
+    "/support",
     "/dashboard",
     "/collections",
     "/jobs",
@@ -64,6 +67,7 @@ export const NAV_ITEMS: { href: string; label: string }[] = [
   { href: "/email-marketing", label: "Email Marketing" },
   { href: "/onboarding", label: "Onboarding" },
   { href: "/settings", label: "Settings" },
+  { href: "/support", label: "Support" },
   { href: "/account/security", label: "Security" },
 ];
 

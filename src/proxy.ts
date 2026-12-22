@@ -21,6 +21,7 @@ const PROTECTED_PREFIXES = [
   "/wages",
   "/team",
   "/settings",
+  "/support",
 ];
 
 // Public pages that live under a protected prefix (store/legal requirement).

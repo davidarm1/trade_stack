@@ -28,6 +28,7 @@ async function sendAuthEmail(args: {
   subject: string;
   html: string;
   text: string;
+  replyTo?: string;
 }) {
   const { resend, from } = getResendClient();
   if (!resend || !from) return;
@@ -39,6 +40,7 @@ async function sendAuthEmail(args: {
       subject: args.subject,
       html: args.html,
       text: args.text,
+      ...(args.replyTo ? { replyTo: args.replyTo } : {}),
     });
 
     if (error) {
@@ -189,5 +191,37 @@ export async function sendOwnerDeletionRequestEmail(args: {
     subject: `Account deletion request: ${who}`,
     html: `<p>${text.replace(/[<>&]/g, " ").replace(/\n/g, "<br/>")}</p>`,
     text,
+  });
+}
+
+/** Tells support a customer raised a ticket. Reply-To is the customer so replying answers them. */
+export async function sendSupportTicketEmail(args: {
+  reference: string;
+  companyName: string;
+  contactName: string;
+  contactEmail: string;
+  category: string;
+  subject: string;
+  message: string;
+  source: string;
+}) {
+  const to = getRequiredEnv("SUPPORT_NOTIFY_EMAIL") ?? "hello@tradestackcloud.co.uk";
+  const text = [
+    `${args.reference} — new support ticket (${args.source})`,
+    "",
+    `Company: ${args.companyName}`,
+    `From: ${args.contactName} <${args.contactEmail}>`,
+    `Category: ${args.category}`,
+    `Subject: ${args.subject}`,
+    "",
+    args.message,
+  ].join("\n");
+  const esc = (v: string) => v.replace(/[<>&"]/g, (c) => `&#${c.charCodeAt(0)};`);
+  await sendAuthEmail({
+    to,
+    subject: `[${args.reference}] ${args.subject}`.slice(0, 200),
+    html: `<p>${esc(text).replace(/\n/g, "<br/>")}</p>`,
+    text,
+    replyTo: args.contactEmail,
   });
 }

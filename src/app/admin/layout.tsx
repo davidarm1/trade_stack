@@ -19,6 +19,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
             <Link href="/admin/usage" className="hover:text-slate-900">Usage</Link>
             <Link href="/admin/companies" className="hover:text-slate-900">Companies</Link>
             <Link href="/admin/staff" className="hover:text-slate-900">Staff</Link>
+            <Link href="/admin/support" className="hover:text-slate-900">Support</Link>
           </nav>
         </div>
       </header>
