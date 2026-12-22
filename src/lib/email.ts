@@ -225,3 +225,28 @@ export async function sendSupportTicketEmail(args: {
     replyTo: args.contactEmail,
   });
 }
+
+/** Support's reply to a customer's ticket. Replying to this email goes to the support inbox. */
+export async function sendSupportReplyEmail(args: {
+  to: string;
+  reference: string;
+  subject: string;
+  body: string;
+}) {
+  const replyTo = getRequiredEnv("SUPPORT_REPLY_TO") ?? "support@tradestackcloud.co.uk";
+  const text = [
+    args.body,
+    "",
+    "—",
+    `Trade Stack support · ticket ${args.reference}`,
+    `Reply to this email to add to your ticket.`,
+  ].join("\n");
+  const esc = (v: string) => v.replace(/[<>&"]/g, (c) => `&#${c.charCodeAt(0)};`);
+  await sendAuthEmail({
+    to: args.to,
+    subject: `Re: [${args.reference}] ${args.subject}`.slice(0, 200),
+    html: `<p>${esc(text).replace(/\n/g, "<br/>")}</p>`,
+    text,
+    replyTo,
+  });
+}

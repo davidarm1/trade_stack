@@ -4,7 +4,8 @@ import {
   formatTicketReference,
   ticketCategoryLabel,
 } from "@/lib/support-tickets";
-import { setTicketStatus } from "./actions";
+import { TicketReplyForm } from "./ticket-reply-form";
+import { TicketStatusForm } from "./ticket-status-form";
 
 export const dynamic = "force-dynamic";
 
@@ -26,6 +27,16 @@ export default async function AdminSupportPage({
     .limit(100);
   if (filter) query = query.eq("status", filter);
   const { data: tickets, error } = await query;
+
+  // Replies and internal notes (empty if the messages table isn't created yet).
+  const ids = (tickets ?? []).map((t) => t.id as string);
+  const { data: allMessages } = ids.length
+    ? await admin
+        .from("support_ticket_messages")
+        .select("id, ticket_id, kind, body, created_at")
+        .in("ticket_id", ids)
+        .order("created_at", { ascending: true })
+    : { data: [] };
 
   return (
     <div className="space-y-4">
@@ -71,23 +82,28 @@ export default async function AdminSupportPage({
                     {new Date(String(t.created_at)).toLocaleString("en-GB")}
                   </p>
                 </div>
-                <form action={setTicketStatus} className="flex items-center gap-2">
-                  <input type="hidden" name="id" value={t.id as string} />
-                  <select
-                    name="status"
-                    defaultValue={String(t.status)}
-                    className="rounded-md border border-slate-300 bg-white px-2 py-1 text-sm"
-                  >
-                    {TICKET_STATUSES.map((s) => (
-                      <option key={s.value} value={s.value}>{s.label}</option>
-                    ))}
-                  </select>
-                  <button type="submit" className="rounded-md border border-slate-300 px-2 py-1 text-sm">
-                    Save
-                  </button>
-                </form>
+                <TicketStatusForm id={t.id as string} status={String(t.status)} />
               </div>
               <p className="mt-3 whitespace-pre-wrap text-sm text-slate-700">{String(t.message)}</p>
+              {(allMessages ?? [])
+                .filter((m) => m.ticket_id === t.id)
+                .map((m) => (
+                  <div
+                    key={m.id as string}
+                    className={`mt-3 rounded-md border px-3 py-2 text-sm ${
+                      m.kind === "note"
+                        ? "border-amber-200 bg-amber-50 text-amber-900"
+                        : "border-sky-200 bg-sky-50 text-sky-900"
+                    }`}
+                  >
+                    <p className="text-xs font-medium">
+                      {m.kind === "note" ? "Internal note" : "Reply sent"} ·{" "}
+                      {new Date(String(m.created_at)).toLocaleString("en-GB")}
+                    </p>
+                    <p className="mt-1 whitespace-pre-wrap">{String(m.body)}</p>
+                  </div>
+                ))}
+              <TicketReplyForm ticketId={t.id as string} />
             </div>
           );
         })}

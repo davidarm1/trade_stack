@@ -25,9 +25,19 @@ export default async function SupportPage() {
   // RLS: your own tickets, plus the whole company's if you're an owner/office.
   const { data: tickets } = await supabase
     .from("support_tickets")
-    .select("id, ticket_number, contact_name, category, subject, status, created_at")
+    .select("id, ticket_number, contact_name, category, subject, message, status, created_at")
     .order("created_at", { ascending: false })
     .limit(50);
+
+  // RLS only returns replies (never internal notes) on tickets you can see.
+  const ticketIds = (tickets ?? []).map((t) => t.id as string);
+  const { data: replies } = ticketIds.length
+    ? await supabase
+        .from("support_ticket_messages")
+        .select("id, ticket_id, body, created_at")
+        .in("ticket_id", ticketIds)
+        .order("created_at", { ascending: true })
+    : { data: [] };
 
   return (
     <div>
@@ -67,7 +77,27 @@ export default async function SupportPage() {
                     {formatTicketReference(t.ticket_number as number)}
                   </td>
                   <td className="px-4 py-3 text-slate-900">
-                    {String(t.subject)}
+                    <details>
+                      <summary className="cursor-pointer">
+                        {String(t.subject)}
+                        {(replies ?? []).some((r) => r.ticket_id === t.id) ? (
+                          <span className="ml-2 rounded bg-sky-100 px-1.5 py-0.5 text-xs text-sky-800">
+                            Reply from support
+                          </span>
+                        ) : null}
+                      </summary>
+                      <p className="mt-2 whitespace-pre-wrap text-slate-700">{String(t.message)}</p>
+                      {(replies ?? [])
+                        .filter((r) => r.ticket_id === t.id)
+                        .map((r) => (
+                          <div key={r.id as string} className="mt-2 rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-sky-900">
+                            <p className="text-xs font-medium">
+                              Trade Stack support · {new Date(String(r.created_at)).toLocaleString("en-GB")}
+                            </p>
+                            <p className="mt-1 whitespace-pre-wrap">{String(r.body)}</p>
+                          </div>
+                        ))}
+                    </details>
                     <span className="block text-xs text-slate-500">
                       {ticketCategoryLabel(String(t.category))}
                     </span>
