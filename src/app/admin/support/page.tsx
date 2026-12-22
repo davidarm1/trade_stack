@@ -93,11 +93,13 @@ export default async function AdminSupportPage({
                     className={`mt-3 rounded-md border px-3 py-2 text-sm ${
                       m.kind === "note"
                         ? "border-amber-200 bg-amber-50 text-amber-900"
-                        : "border-sky-200 bg-sky-50 text-sky-900"
+                        : m.kind === "customer"
+                          ? "border-slate-200 bg-slate-50 text-slate-800"
+                          : "border-sky-200 bg-sky-50 text-sky-900"
                     }`}
                   >
                     <p className="text-xs font-medium">
-                      {m.kind === "note" ? "Internal note" : "Reply sent"} ·{" "}
+                      {m.kind === "note" ? "Internal note" : m.kind === "customer" ? "Customer reply" : "Reply sent"} ·{" "}
                       {new Date(String(m.created_at)).toLocaleString("en-GB")}
                     </p>
                     <p className="mt-1 whitespace-pre-wrap">{String(m.body)}</p>

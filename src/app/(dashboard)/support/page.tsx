@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { SupportTicketForm } from "@/components/support-ticket-form";
+import { SupportTicketReplyForm } from "@/components/support-ticket-reply-form";
 import { createClient } from "@/lib/supabase/server";
 import {
   formatTicketReference,
@@ -34,7 +35,7 @@ export default async function SupportPage() {
   const { data: replies } = ticketIds.length
     ? await supabase
         .from("support_ticket_messages")
-        .select("id, ticket_id, body, created_at")
+        .select("id, ticket_id, kind, author_user_id, body, created_at")
         .in("ticket_id", ticketIds)
         .order("created_at", { ascending: true })
     : { data: [] };
@@ -80,7 +81,7 @@ export default async function SupportPage() {
                     <details>
                       <summary className="cursor-pointer">
                         {String(t.subject)}
-                        {(replies ?? []).some((r) => r.ticket_id === t.id) ? (
+                        {(replies ?? []).some((r) => r.ticket_id === t.id && r.kind === "reply") ? (
                           <span className="ml-2 rounded bg-sky-100 px-1.5 py-0.5 text-xs text-sky-800">
                             Reply from support
                           </span>
@@ -89,14 +90,27 @@ export default async function SupportPage() {
                       <p className="mt-2 whitespace-pre-wrap text-slate-700">{String(t.message)}</p>
                       {(replies ?? [])
                         .filter((r) => r.ticket_id === t.id)
-                        .map((r) => (
-                          <div key={r.id as string} className="mt-2 rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-sky-900">
-                            <p className="text-xs font-medium">
-                              Trade Stack support · {new Date(String(r.created_at)).toLocaleString("en-GB")}
-                            </p>
-                            <p className="mt-1 whitespace-pre-wrap">{String(r.body)}</p>
-                          </div>
-                        ))}
+                        .map((r) => {
+                          const fromSupport = r.kind === "reply";
+                          const mine = r.author_user_id === user.id;
+                          return (
+                            <div
+                              key={r.id as string}
+                              className={`mt-2 rounded-md border px-3 py-2 ${
+                                fromSupport
+                                  ? "border-sky-200 bg-sky-50 text-sky-900"
+                                  : "border-slate-200 bg-slate-50 text-slate-800"
+                              }`}
+                            >
+                              <p className="text-xs font-medium">
+                                {fromSupport ? "Trade Stack support" : mine ? "You" : "A colleague"} ·{" "}
+                                {new Date(String(r.created_at)).toLocaleString("en-GB")}
+                              </p>
+                              <p className="mt-1 whitespace-pre-wrap">{String(r.body)}</p>
+                            </div>
+                          );
+                        })}
+                      <SupportTicketReplyForm ticketId={t.id as string} />
                     </details>
                     <span className="block text-xs text-slate-500">
                       {ticketCategoryLabel(String(t.category))}

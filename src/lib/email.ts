@@ -239,7 +239,8 @@ export async function sendSupportReplyEmail(args: {
     "",
     "—",
     `Trade Stack support · ticket ${args.reference}`,
-    `Reply to this email to add to your ticket.`,
+    `Reply on your Support page: ${(process.env.NEXT_PUBLIC_APP_URL ?? "https://app.tradestackcloud.co.uk").replace(/\/$/, "")}/support`,
+    `(Replying to this email also reaches us, but isn't added to the ticket.)`,
   ].join("\n");
   const esc = (v: string) => v.replace(/[<>&"]/g, (c) => `&#${c.charCodeAt(0)};`);
   await sendAuthEmail({
@@ -248,5 +249,32 @@ export async function sendSupportReplyEmail(args: {
     html: `<p>${esc(text).replace(/\n/g, "<br/>")}</p>`,
     text,
     replyTo,
+  });
+}
+
+/** Tells support a customer added a reply on their ticket. */
+export async function sendSupportCustomerReplyEmail(args: {
+  reference: string;
+  subject: string;
+  fromName: string;
+  fromEmail: string;
+  message: string;
+}) {
+  const to = getRequiredEnv("SUPPORT_NOTIFY_EMAIL") ?? "hello@tradestackcloud.co.uk";
+  const text = [
+    `${args.reference} — customer reply`,
+    `From: ${args.fromName} <${args.fromEmail}>`,
+    "",
+    args.message,
+    "",
+    "Reply from Admin → Support.",
+  ].join("\n");
+  const esc = (v: string) => v.replace(/[<>&"]/g, (c) => `&#${c.charCodeAt(0)};`);
+  await sendAuthEmail({
+    to,
+    subject: `[${args.reference}] Reply: ${args.subject}`.slice(0, 200),
+    html: `<p>${esc(text).replace(/\n/g, "<br/>")}</p>`,
+    text,
+    replyTo: args.fromEmail,
   });
 }
