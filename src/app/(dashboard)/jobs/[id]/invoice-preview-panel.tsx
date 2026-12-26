@@ -84,7 +84,7 @@ export function InvoicePreviewPanel({
   defaultPaymentTermsDays = null,
 }: Props) {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<"invoice" | "jobsheet">("invoice");
+  const [activeTab, setActiveTab] = useState<"invoice" | "jobsheet">("jobsheet");
   const [showEditor, setShowEditor] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
@@ -350,21 +350,8 @@ export function InvoicePreviewPanel({
         <button
           type="button"
           onClick={() => {
-            setActiveTab("invoice");
-            setMsg(null);
-          }}
-          className={`border-b-2 px-4 py-2 text-sm font-medium ${
-            activeTab === "invoice"
-              ? "border-slate-900 text-slate-900"
-              : "border-transparent text-slate-500 hover:text-slate-800"
-          }`}
-        >
-          Invoice
-        </button>
-        <button
-          type="button"
-          onClick={() => {
             setActiveTab("jobsheet");
+            setShowEditor(false);
             setMsg(null);
           }}
           className={`border-b-2 px-4 py-2 text-sm font-medium ${
@@ -374,6 +361,21 @@ export function InvoicePreviewPanel({
           }`}
         >
           Job Sheet
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setActiveTab("invoice");
+            setShowEditor(false);
+            setMsg(null);
+          }}
+          className={`border-b-2 px-4 py-2 text-sm font-medium ${
+            activeTab === "invoice"
+              ? "border-slate-900 text-slate-900"
+              : "border-transparent text-slate-500 hover:text-slate-800"
+          }`}
+        >
+          Invoice
         </button>
       </div>
 

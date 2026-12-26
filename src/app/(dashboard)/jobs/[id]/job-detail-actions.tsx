@@ -96,6 +96,8 @@ export function JobDetailActions({
     ? true
     : false;
   const sentDone = Boolean(sentToEngineerAt?.trim());
+  const engineerChanged = hasEngineer && selectedEngineerId !== (assignedEngineerMembershipId ?? "");
+  const reassigning = engineerChanged && engineerAssigned;
   // A job created with an engineer already picked has assigned_engineer_membership_id
   // but no sent_to_engineer_at (that is only stamped by "Save engineer"), so
   // treat an assigned engineer as enough to move on to completion.
@@ -320,10 +322,16 @@ export function JobDetailActions({
       <div className="flex flex-wrap gap-2">
         <select
           value={selectedEngineerId}
-          disabled={busyKey !== null || (sentDone && engineerAssigned)}
+          // Locked only once the engineer has finished the job; until then the
+          // office can still hand it to someone else.
+          disabled={busyKey !== null || engineerCompletedDone}
           onChange={(e) => setSelectedEngineerId(e.target.value)}
-          className={sentDone && engineerAssigned ? doneBtn : idleBtn}
-          title="Assign engineer"
+          className={engineerCompletedDone ? doneBtn : idleBtn}
+          title={
+            engineerCompletedDone
+              ? "The engineer has completed this job"
+              : "Assign engineer"
+          }
         >
           <option value="">Assign engineer…</option>
           {engineers.map((u) => (
@@ -334,29 +342,36 @@ export function JobDetailActions({
         </select>
         <button
           type="button"
-          disabled={busyKey !== null}
-          className={idleBtn}
-          onClick={() => router.push(`/jobs/${jobId}/edit`)}
-        >
-          Edit
-        </button>
-        <button
-          type="button"
-          disabled={busyKey !== null || !hasEngineer}
-          className={hasEngineer ? readyBtn : blockedBtn}
-          onClick={() =>
-            patch(
+          disabled={busyKey !== null || !engineerChanged}
+          className={engineerChanged ? readyBtn : blockedBtn}
+          onClick={() => {
+            if (reassigning) {
+              const newName =
+                engineers.find((u) => u.id === selectedEngineerId)?.name ?? "the new engineer";
+              if (
+                !window.confirm(
+                  `Reassign this job to ${newName}? The current engineer will lose access to it and ${newName} will be notified.`,
+                )
+              ) {
+                return;
+              }
+            }
+            void patch(
               "save_engineer",
               {
                 assigned_engineer_membership_id: selectedEngineerId,
                 sent_to_engineer_at: new Date().toISOString(),
                 status: "in_progress",
               },
-              "Engineer saved to the job.",
-            )
-          }
+              reassigning ? "Job reassigned." : "Engineer saved to the job.",
+            );
+          }}
         >
-          {busyKey === "save_engineer" ? "Saving..." : "Save engineer"}
+          {busyKey === "save_engineer"
+            ? "Saving..."
+            : reassigning
+              ? "Reassign engineer"
+              : "Save engineer"}
         </button>
         <button
           type="button"

@@ -402,6 +402,12 @@ export default async function Page({
               {String(j.description ?? "")}
             </p>
             <div className="mt-3">
+              <Link
+                href={`/jobs/${j.id}/edit`}
+                className="mb-2 inline-block text-xs font-medium text-slate-600 underline hover:text-slate-900"
+              >
+                All job settings (status, site address, signature, PO…)
+              </Link>
               <JobDetailsEditor
                 jobId={j.id}
                 initial={{
