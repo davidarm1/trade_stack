@@ -69,87 +69,90 @@ export function JobsTableTabs({
   const pay = parsePayTab(searchParams.get("pay") ?? undefined);
   const q = searchParams.get("q") ?? "";
 
+  const segment = "inline-flex flex-wrap rounded-lg bg-slate-200/80 p-0.5";
+  const base = "rounded-md px-2.5 py-1.5 text-sm transition-colors";
+  // One look for "this is the selected tab"; colour only hints at urgency when it isn't.
+  const selected = "bg-white font-semibold text-slate-900 shadow-sm ring-1 ring-slate-300";
+  const idle = "font-medium text-slate-600 hover:bg-white/60 hover:text-slate-900";
+
   return (
-    <div className="flex flex-wrap items-end gap-2 border-b border-slate-200 bg-slate-50 px-3 pt-2">
-      <div
-        className="mb-px inline-flex rounded-lg bg-slate-200/80 p-0.5"
-        role="group"
-        aria-label="Job date range"
-      >
-        <Link
-          href={buildHref(status, "today", "work", q)}
-          className={`rounded-md px-2.5 py-1.5 text-sm transition-colors ${
-            range === "today" && pay === "work"
-              ? "bg-slate-100 font-semibold text-slate-900 shadow-sm"
-              : "font-medium text-slate-600 hover:text-slate-900"
-          }`}
-        >
-          {labelWithTotal("Jobs today", todayCount, todayTotal)}
-        </Link>
-        <Link
-          href={buildHref(status, "week", "work", q)}
-          className={`rounded-md px-2.5 py-1.5 text-sm transition-colors ${
-            range === "week" && pay === "work"
-              ? "bg-slate-100 font-semibold text-slate-900 shadow-sm"
-              : "font-medium text-slate-600 hover:text-slate-900"
-          }`}
-        >
-          {labelWithTotal("Jobs this week", weekCount, weekTotal)}
-        </Link>
-        <Link
-          href={buildHref(status, "pastdue", "work", q)}
-          className={`rounded-md px-2.5 py-1.5 text-sm transition-colors ${
-            range === "pastdue" && pay === "work"
-              ? "bg-red-100 font-semibold text-red-900 shadow-sm"
-              : pastDueCount > 0
-                ? "font-medium text-red-600 hover:text-red-900"
-                : "font-medium text-slate-600 hover:text-slate-900"
-          }`}
-        >
-          {labelWithTotal("Past due", pastDueCount, pastDueValue)}
-        </Link>
-        <Link
-          href={buildHref(status, "future", "work", q)}
-          className={`rounded-md px-2.5 py-1.5 text-sm transition-colors ${
-            range === "future" && pay === "work"
-              ? "bg-slate-100 font-semibold text-slate-900 shadow-sm"
-              : "font-medium text-slate-600 hover:text-slate-900"
-          }`}
-        >
-          {labelWithTotal("Upcoming jobs", futureCount, futureTotal)}
-        </Link>
+    <div className="space-y-2 border-b border-slate-200 bg-slate-50 px-3 py-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="w-20 text-xs font-semibold uppercase tracking-wide text-slate-500">
+          Schedule
+        </span>
+        <div className={segment} role="group" aria-label="Job date range">
+          <Link
+            href={buildHref(status, "today", "work", q)}
+            aria-current={range === "today" && pay === "work" ? "page" : undefined}
+            className={`${base} ${range === "today" && pay === "work" ? selected : idle}`}
+          >
+            {labelWithTotal("Today", todayCount, todayTotal)}
+          </Link>
+          <Link
+            href={buildHref(status, "week", "work", q)}
+            aria-current={range === "week" && pay === "work" ? "page" : undefined}
+            className={`${base} ${range === "week" && pay === "work" ? selected : idle}`}
+          >
+            {labelWithTotal("This week", weekCount, weekTotal)}
+          </Link>
+          <Link
+            href={buildHref(status, "pastdue", "work", q)}
+            aria-current={range === "pastdue" && pay === "work" ? "page" : undefined}
+            className={`${base} ${
+              range === "pastdue" && pay === "work"
+                ? selected
+                : pastDueCount > 0
+                  ? "font-medium text-red-600 hover:bg-white/60 hover:text-red-800"
+                  : idle
+            }`}
+          >
+            {labelWithTotal("Past due", pastDueCount, pastDueValue)}
+          </Link>
+          <Link
+            href={buildHref(status, "future", "work", q)}
+            aria-current={range === "future" && pay === "work" ? "page" : undefined}
+            className={`${base} ${range === "future" && pay === "work" ? selected : idle}`}
+          >
+            {labelWithTotal("Upcoming", futureCount, futureTotal)}
+          </Link>
+        </div>
       </div>
 
-      <Link
-        href={buildHref(status, range, "todo", q)}
-        className={`inline-flex items-center rounded-t-md border px-3 py-2 text-sm transition-colors ${
-          pay === "todo"
-            ? "relative z-10 -mb-px border-slate-200 border-b-white bg-white font-semibold text-slate-900"
-            : "border-transparent bg-slate-100 font-medium text-slate-700 hover:bg-slate-200/80"
-        }`}
-      >
-        {labelWithTotal("Ready to invoice", todoCount, todoTotal)}
-      </Link>
-      <Link
-        href={buildHref(status, range, "outstanding", q)}
-        className={`inline-flex items-center rounded-t-md border px-3 py-2 text-sm transition-colors ${
-          pay === "outstanding"
-            ? "relative z-10 -mb-px border-slate-200 border-b-slate-50 bg-slate-50 font-semibold text-blue-700 underline"
-            : "border-transparent bg-slate-100 font-medium text-blue-700 underline hover:bg-slate-200/80"
-        }`}
-      >
-        {labelWithTotal("Awaiting Payment", outstandingCount, outstandingTotal)}
-      </Link>
-      <Link
-        href={buildHref(status, range, "overdue", q)}
-        className={`inline-flex items-center rounded-t-md border px-3 py-2 text-sm transition-colors ${
-          pay === "overdue"
-            ? "relative z-10 -mb-px border border-red-800 border-b-red-600 bg-red-600 font-semibold text-white underline"
-            : "border-transparent bg-red-500 font-medium text-white underline hover:bg-red-600"
-        }`}
-      >
-        {labelWithTotal("Overdue Payments", overdueCount, overdueTotal)}
-      </Link>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="w-20 text-xs font-semibold uppercase tracking-wide text-slate-500">
+          Payments
+        </span>
+        <div className={segment} role="group" aria-label="Invoicing and payments">
+          <Link
+            href={buildHref(status, range, "todo", q)}
+            aria-current={pay === "todo" ? "page" : undefined}
+            className={`${base} ${pay === "todo" ? selected : idle}`}
+          >
+            {labelWithTotal("Ready to invoice", todoCount, todoTotal)}
+          </Link>
+          <Link
+            href={buildHref(status, range, "outstanding", q)}
+            aria-current={pay === "outstanding" ? "page" : undefined}
+            className={`${base} ${pay === "outstanding" ? selected : idle}`}
+          >
+            {labelWithTotal("Awaiting payment", outstandingCount, outstandingTotal)}
+          </Link>
+          <Link
+            href={buildHref(status, range, "overdue", q)}
+            aria-current={pay === "overdue" ? "page" : undefined}
+            className={`${base} ${
+              pay === "overdue"
+                ? selected
+                : overdueCount > 0
+                  ? "font-medium text-red-600 hover:bg-white/60 hover:text-red-800"
+                  : idle
+            }`}
+          >
+            {labelWithTotal("Overdue", overdueCount, overdueTotal)}
+          </Link>
+        </div>
+      </div>
     </div>
   );
 }
