@@ -162,67 +162,86 @@ export async function DELETE(
   }
 
   if (receipt.receipt_url) {
-    let fileMeta: { id: string; b2_key: string } | null = null;
-    const { data: byUrl, error: metaErr } = await session.supabase
-      .from("tenant_files")
-      .select("id, b2_key")
+    // A duplicated upload can leave several receipts pointing at one file. Only
+    // remove the stored file once no other receipt still uses it.
+    const { count: otherUses, error: sharedErr } = await session.supabase
+      .from("receipts")
+      .select("id", { count: "exact", head: true })
       .eq("tenant_id", session.tenantId)
-      .eq("public_url", receipt.receipt_url)
-      .is("deleted_at", null)
-      .maybeSingle();
-
-    if (metaErr) {
-      return NextResponse.json({ error: metaErr.message }, { status: 500 });
-    }
-    fileMeta = byUrl;
-
-    if (!fileMeta?.b2_key) {
-      const key = receiptB2KeyFromPublicUrl(receipt.receipt_url);
-      if (key) {
-        const { data: byKey, error: byKeyErr } = await session.supabase
-          .from("tenant_files")
-          .select("id, b2_key")
-          .eq("tenant_id", session.tenantId)
-          .eq("b2_key", key)
-          .is("deleted_at", null)
-          .maybeSingle();
-        if (byKeyErr) {
-          return NextResponse.json({ error: byKeyErr.message }, { status: 500 });
-        }
-        fileMeta = byKey;
-      }
+      .eq("receipt_url", receipt.receipt_url)
+      .neq("id", receiptId);
+    if (sharedErr) {
+      return NextResponse.json({ error: sharedErr.message }, { status: 500 });
     }
 
-    const b2Key =
-      fileMeta?.b2_key ?? receiptB2KeyFromPublicUrl(receipt.receipt_url);
-
-    if (b2Key) {
-      try {
-        await deleteFromB2ByKey(b2Key);
-      } catch (e) {
-        return NextResponse.json(
-          {
-            error:
-              e instanceof Error
-                ? `Failed to delete cloud file: ${e.message}`
-                : "Failed to delete cloud file",
-          },
-          { status: 500 },
-        );
-      }
-    }
-
-    if (fileMeta?.id) {
-      const { error: metaDeleteErr } = await session.supabase
+    if (!otherUses) {
+      // There can be more than one file record for the same file (duplicates), so
+      // fetch them all rather than assuming exactly one.
+      const { data: byUrl, error: metaErr } = await session.supabase
         .from("tenant_files")
-        .delete()
-        .eq("id", fileMeta.id)
-        .eq("tenant_id", session.tenantId);
-      if (metaDeleteErr) {
-        return NextResponse.json(
-          { error: metaDeleteErr.message },
-          { status: 500 },
-        );
+        .select("id, b2_key")
+        .eq("tenant_id", session.tenantId)
+        .eq("public_url", receipt.receipt_url)
+        .is("deleted_at", null);
+      if (metaErr) {
+        return NextResponse.json({ error: metaErr.message }, { status: 500 });
+      }
+      let fileRows = byUrl ?? [];
+
+      if (!fileRows.length) {
+        const key = receiptB2KeyFromPublicUrl(receipt.receipt_url);
+        if (key) {
+          const { data: byKey, error: byKeyErr } = await session.supabase
+            .from("tenant_files")
+            .select("id, b2_key")
+            .eq("tenant_id", session.tenantId)
+            .eq("b2_key", key)
+            .is("deleted_at", null);
+          if (byKeyErr) {
+            return NextResponse.json({ error: byKeyErr.message }, { status: 500 });
+          }
+          fileRows = byKey ?? [];
+        }
+      }
+
+      const keys = new Set<string>();
+      for (const f of fileRows) if (f.b2_key) keys.add(String(f.b2_key));
+      if (!keys.size) {
+        const fallback = receiptB2KeyFromPublicUrl(receipt.receipt_url);
+        if (fallback) keys.add(fallback);
+      }
+
+      for (const b2Key of keys) {
+        try {
+          await deleteFromB2ByKey(b2Key);
+        } catch (e) {
+          return NextResponse.json(
+            {
+              error:
+                e instanceof Error
+                  ? `Failed to delete cloud file: ${e.message}`
+                  : "Failed to delete cloud file",
+            },
+            { status: 500 },
+          );
+        }
+      }
+
+      if (fileRows.length) {
+        const { error: metaDeleteErr } = await session.supabase
+          .from("tenant_files")
+          .delete()
+          .in(
+            "id",
+            fileRows.map((f) => f.id),
+          )
+          .eq("tenant_id", session.tenantId);
+        if (metaDeleteErr) {
+          return NextResponse.json(
+            { error: metaDeleteErr.message },
+            { status: 500 },
+          );
+        }
       }
     }
   }
