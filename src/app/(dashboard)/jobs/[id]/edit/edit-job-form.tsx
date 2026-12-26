@@ -22,6 +22,9 @@ type EditJobInitial = {
   labour_charge: number | null;
   payment_terms_days: number | null;
   custom_po_number: string | null;
+  custom_invoice_number: string | null;
+  client_order_number: string | null;
+  vat_rate: number | null;
   legacy_ref: string | null;
   invoice_sent_at: string | null;
   signature_required: boolean | null;
@@ -84,6 +87,9 @@ export function EditJobForm({
       labour_charge: asNullableNumber("labour_charge"),
       payment_terms_days: asNullableNumber("payment_terms_days"),
       custom_po_number: asNullableText("custom_po_number"),
+      custom_invoice_number: asNullableText("custom_invoice_number"),
+      client_order_number: asNullableText("client_order_number"),
+      vat_rate: asNullableNumber("vat_rate"),
       legacy_ref: asNullableText("legacy_ref"),
       signature_required: form.get("signature_required") === "on",
     });
@@ -99,13 +105,14 @@ export function EditJobForm({
   }
 
   return (
-    <form onSubmit={onSubmit} className="mt-6 max-w-2xl space-y-4">
+    <form onSubmit={onSubmit} className="mt-6 max-w-3xl space-y-4">
       {initial.invoice_sent_at ? (
         <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
           Warning: this job is already at Invoice Sent. Editing financial fields may
           require sending a new invoice version.
         </div>
       ) : null}
+      <h2 className="border-b border-slate-200 pb-1 pt-4 text-sm font-semibold uppercase tracking-wide text-slate-500">Job</h2>
       <div>
         <label className="block text-sm font-medium text-slate-700">Title</label>
         <input
@@ -172,6 +179,7 @@ export function EditJobForm({
         </span>
       </label>
 
+      <h2 className="border-b border-slate-200 pb-1 pt-4 text-sm font-semibold uppercase tracking-wide text-slate-500">Engineer, date and site</h2>
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <label className="block text-sm font-medium text-slate-700">
@@ -257,6 +265,7 @@ export function EditJobForm({
         </div>
       </div>
 
+      <h2 className="border-b border-slate-200 pb-1 pt-4 text-sm font-semibold uppercase tracking-wide text-slate-500">Financial</h2>
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <label className="block text-sm font-medium text-slate-700">
@@ -292,6 +301,45 @@ export function EditJobForm({
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
+        <div>
+          <label className="block text-sm font-medium text-slate-700">
+            VAT rate (%)
+          </label>
+          <input
+            name="vat_rate"
+            type="number"
+            min="0"
+            step="0.01"
+            defaultValue={initial.vat_rate != null ? String(initial.vat_rate) : ""}
+            className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+          />
+          <p className="mt-1 text-xs text-slate-500">Leave blank to use your default VAT rate.</p>
+        </div>
+        <div>
+          <label className="block text-sm font-medium text-slate-700">
+            Client order number
+          </label>
+          <input
+            name="client_order_number"
+            defaultValue={initial.client_order_number ?? ""}
+            className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+          />
+        </div>
+      </div>
+
+      <h2 className="border-b border-slate-200 pb-1 pt-4 text-sm font-semibold uppercase tracking-wide text-slate-500">References and invoice</h2>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div>
+          <label className="block text-sm font-medium text-slate-700">
+            Custom invoice number
+          </label>
+          <input
+            name="custom_invoice_number"
+            defaultValue={initial.custom_invoice_number ?? ""}
+            className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+          />
+          <p className="mt-1 text-xs text-slate-500">Leave blank to use the automatic JOB-n-INV number.</p>
+        </div>
         <div>
           <label className="block text-sm font-medium text-slate-700">
             PO number

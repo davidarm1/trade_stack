@@ -21,7 +21,6 @@ import { b2DownloadPathFromStoredValue } from "@/lib/b2-links";
 import { JobDetailActions } from "./job-detail-actions";
 import { ClientNameEditor } from "./client-name-editor";
 import { InvoicePreviewPanel } from "./invoice-preview-panel";
-import { JobDetailsEditor } from "./job-details-editor";
 import { PayLinkCopy } from "./pay-link-copy";
 import { getJobPaymentInfo } from "@/actions/payments";
 import { formatMinor } from "@/lib/payments";
@@ -322,7 +321,16 @@ export default async function Page({
       <div className="mt-8 grid gap-6 lg:grid-cols-2">
         <div className="space-y-6">
           <section className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-            <h2 className="text-sm font-semibold text-slate-900">Job</h2>
+            <div className="flex items-start justify-between gap-3">
+              <h2 className="text-sm font-semibold text-slate-900">Job</h2>
+              <Link
+                href={`/jobs/${j.id}/edit`}
+                className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800"
+                title="Edit everything on the left in one form"
+              >
+                Edit job
+              </Link>
+            </div>
             <dl className="mt-3 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
               <div>
                 <dt className="text-slate-500">Job number</dt>
@@ -401,25 +409,7 @@ export default async function Page({
             <p className="mt-3 text-sm text-slate-700 whitespace-pre-wrap">
               {String(j.description ?? "")}
             </p>
-            <div className="mt-3">
-              <Link
-                href={`/jobs/${j.id}/edit`}
-                className="mb-2 inline-block text-xs font-medium text-slate-600 underline hover:text-slate-900"
-              >
-                All job settings (status, site address, signature, PO…)
-              </Link>
-              <JobDetailsEditor
-                jobId={j.id}
-                initial={{
-                  title: titleStr,
-                  description: String(j.description ?? ""),
-                  date_onsite:
-                    typeof j.date_onsite === "string" ? j.date_onsite : "",
-                  time_onsite: formatTimeOnsite(j.time_onsite),
-                }}
-              />
-            </div>
-          </section>
+</section>
 
           <section className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
             <h2 className="text-sm font-semibold text-slate-900">

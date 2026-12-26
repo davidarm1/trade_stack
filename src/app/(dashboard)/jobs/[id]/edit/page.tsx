@@ -45,6 +45,9 @@ export default async function EditJobPage({
     labour_charge: number | null;
     payment_terms_days: number | null;
     custom_po_number: string | null;
+    custom_invoice_number: string | null;
+    client_order_number: string | null;
+    vat_rate: number | null;
     legacy_ref: string | null;
     job_number: number | null;
     invoice_sent_at: string | null;
@@ -63,7 +66,7 @@ export default async function EditJobPage({
         Edit job {job.job_number != null ? `#${job.job_number}` : ""}
       </h1>
       <p className="mt-1 text-sm text-slate-600">
-        Update key job details and save changes.
+        Everything on the job page&rsquo;s left-hand cards, in one form. Billing address and client name are edited from the Client &amp; Site card.
       </p>
 
       <EditJobForm
@@ -83,6 +86,9 @@ export default async function EditJobPage({
           labour_charge: job.labour_charge,
           payment_terms_days: job.payment_terms_days,
           custom_po_number: job.custom_po_number,
+          custom_invoice_number: job.custom_invoice_number,
+          client_order_number: job.client_order_number,
+          vat_rate: job.vat_rate,
           legacy_ref: job.legacy_ref,
           invoice_sent_at: job.invoice_sent_at,
           signature_required: job.signature_required,
